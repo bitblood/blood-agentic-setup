@@ -1,0 +1,13 @@
+namespace {{ project_name | replace('-', '_') }}
+
+test "greeting accepts a name" {
+    assert greeting(" Ada ") == .Some("Hello, Ada!")
+}
+
+test "greeting preserves Unicode" {
+    assert greeting("Jože") == .Some("Hello, Jože!")
+}
+
+test "greeting rejects blank input" {
+    assert greeting(" \t ") == .None
+}

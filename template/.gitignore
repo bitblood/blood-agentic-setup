@@ -1,0 +1,20 @@
+# BEGIN MANAGED blood-agentic-setup
+.blood/
+.blood-db/
+/dist/
+/mise.local.toml
+/mise.local.lock
+/.env
+/.env.*
+!/.env.example
+.DS_Store
+*.o
+*.obj
+*.dylib
+*.so
+*.dll
+*.pdb
+*.exe
+# END MANAGED blood-agentic-setup
+
+# Project-specific exclusions

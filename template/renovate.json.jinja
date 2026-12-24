@@ -1,0 +1,24 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "automerge": false,
+  "packageRules": [
+    {
+      "description": "Review template-managed workflow pins together with their tasks",
+      "matchManagers": ["github-actions"],
+      "matchFileNames": [
+        ".github/workflows/ci.yml",
+        ".github/workflows/blood-ci.yml",
+        ".github/workflows/blood-release.yml",
+        ".github/workflows/contributors.yml"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Only portable Git sources are available to the updater",
+      "matchManagers": ["copier"],
+      "enabled": {{ 'true' if (_copier_answers.get('_src_path', '') | regex_search('^(git\\+)?(https://|ssh://|git@)')) else 'false' }},
+      "groupName": "Blood project template"
+    }
+  ]
+}

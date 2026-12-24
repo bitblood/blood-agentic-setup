@@ -1,0 +1,15 @@
+namespace {{ project_name | replace('-', '_') }}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let args = std.os.args()
+    if args.len() > 1 {
+        std.sys.Stdio.eprintln("Usage: {{ project_name }} [name]")
+        return 2
+    }
+    let .Some(line) = greeting(args.get(0) ?? "world") else {
+        std.sys.Stdio.eprintln("Expected a non-empty name.")
+        return 2
+    }
+    std.sys.Stdio.write_out("$line\n")?
+    0
+}

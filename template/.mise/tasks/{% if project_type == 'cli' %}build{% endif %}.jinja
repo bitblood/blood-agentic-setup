@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+#MISE description="Build the starter CLI under dist/ (release by default)"
+set -euo pipefail
+source .mise/project.sh
+mode=${1:---release}
+if [[ $# -gt 1 || ( $mode != --release && $mode != --dev ) ]]; then
+    echo 'Usage: mise run build [-- --dev|--release]' >&2
+    exit 2
+fi
+mkdir -p dist
+exec blood build '{{ project_name | replace("-", "_") }}.main' "$mode" -o 'dist/{{ project_name }}'

@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Print the active compiler's bundled skill directory"
+set -euo pipefail
+source .mise/project.sh
+printf '%s/share/skill\n' "$blood_root"

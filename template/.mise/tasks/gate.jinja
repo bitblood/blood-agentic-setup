@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+#MISE description="Check all packages, lint owned code, test{% if project_type == 'cli' %} and build the CLI{% endif %}"
+set -euo pipefail
+.mise/tasks/check
+.mise/tasks/lint
+.mise/tasks/test
+{% if project_type == 'cli' -%}
+.mise/tasks/build --dev
+{% endif -%}

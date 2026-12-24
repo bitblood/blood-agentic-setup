@@ -1,0 +1,38 @@
+name: Blood
+
+on:
+  pull_request:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+{% macro workflow(name) -%}
+{% if setup_repository -%}
+{{ setup_repository }}/.github/workflows/blood-{{ name }}.yml@{{ _copier_conf.vcs_ref_hash }}
+{%- else -%}
+./.github/workflows/blood-{{ name }}.yml
+{%- endif %}
+{%- endmacro -%}
+jobs:
+  checks:
+    if: github.event_name != 'push' || github.ref_name == github.event.repository.default_branch
+    uses: {{ workflow('ci') }}
+
+  release:
+    needs: checks
+    if: >-
+      github.event_name == 'push' &&
+      github.ref_name == github.event.repository.default_branch &&
+      vars.ENABLE_RELEASES == 'true'
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    uses: {{ workflow('release') }}
+    with:
+      binary: "{{ project_name if distribute else '' }}"
+      library: "{{ project_name | replace('-', '_') if project_type == 'library' else '' }}"
+      package-path: "{{ 'pkg/' ~ project_name if workspace else '' }}"

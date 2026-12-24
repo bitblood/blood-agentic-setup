@@ -1,0 +1,4 @@
+# Blood is pinned in the root manifest. File tasks live under .mise/tasks/.
+[tasks.default]
+description = "Run the local verification gate"
+depends = ["gate"]

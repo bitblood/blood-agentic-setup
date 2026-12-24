@@ -1,0 +1,96 @@
+# {{ project_name }}
+
+{% set package = project_name | replace('-', '_') -%}
+{% if project_type == 'cli' -%}
+Run `dist/{{ project_name }} Ada` after building to print `Hello, Ada!`.
+Omit the name for `Hello, world!`. A blank name or an extra argument returns exit code 2.
+{% else -%}
+`{{ package }}.greeting(name)` trims the supplied name and returns an optional greeting.
+A blank name produces `.None`. The package requires no host capabilities.
+{% endif %}
+## Develop
+
+Use Bash, Git, [mise](https://mise.jdx.dev/), Clang 16+, curl, tar and
+`shasum` or `sha256sum` on Apple Silicon macOS 15+ or a supported Linux host.
+Inspect `mise.toml`, `.mise/` and the compiler checksums before trusting the project.
+
+```sh
+mise trust mise.toml
+mise run setup
+mise run test -- -k greeting -x
+mise run gate
+{% if project_type == 'cli' -%}
+dist/{{ project_name }} Ada
+{% endif -%}
+```
+
+The compiler version is pinned in `{% if workspace %}workspace.blood{% else %}package.blood{% endif %}`.
+Setup reuses a matching official installation or verifies and extracts an archive
+under `.blood/toolchains/`. Set `BLOOD_ARCHIVE` to an existing release tarball
+for offline installation. Use `mise run setup:doctor` to check prerequisites.
+
+The gate checks the project, lints owned sources and runs the full test suite{% if project_type == 'cli' %},
+then builds the development binary. Use `mise run build` for a release build{% endif %}.
+The local check/build daemon starts on demand. Set `BLOOD_DAEMON=0` to disable it.
+{% if workspace %}
+Run `mise run blood -- pkg add NAME` and `mise run blood -- pkg remove NAME`
+from the member directory, such as `pkg/{{ project_name }}/`. Review that member's
+`package.blood` and the workspace root's `package.lock` together.
+{% endif %}
+## Navigate
+
+Read [AGENTS.md](AGENTS.md) for the engineering workflow and local skills.
+`mise run agent:skill` locates the compiler's bundled examples and reference files.
+
+```sh
+mise run blood -- guide
+mise run blood -- map --sig {% if workspace %}pkg/{{ project_name }}/{% endif %}src/
+mise run blood -- show --callers {{ package }}.greeting
+```
+
+Blood is pre-alpha. Review migrations before changing the compiler pin.
+Its cryptography and TLS packages are unaudited and unsuitable for production.
+{% if project_type == 'library' %}
+## Use this library in another project
+
+After publishing the first tag, run the following from the consuming package's
+directory. If the consumer is a workspace, change into its member first.
+Replace `your-org/{{ project_name }}` with the actual GitHub repository and
+choose a published tag. Keep `--name` aligned with the package manifest.
+
+```sh
+mise run blood -- pkg add https://github.com/your-org/{{ project_name }}.git --tag v0.1.0 --name {{ package }}{% if workspace %} --path pkg/{{ project_name }}{% endif %}
+mise run blood -- pkg fetch
+mise run blood -- show --sig {{ package }}.greeting
+```
+
+Use the qualified name directly in the consuming source.
+
+```blood
+test "library greeting" {
+    assert {{ package }}.greeting("Ada") == .Some("Hello, Ada!")
+}
+```
+
+Review and commit the consumer manifest and `package.lock` together. The lockfile
+pins a commit and content hash. To upgrade, change the tag in the consumer's
+`.Git` source, run `mise run blood -- pkg lock` and verify the diff and gate.
+Keep symlinks out of the Git tree because the Blood package fetcher rejects them.
+{% endif %}
+## Maintain
+
+Use `mise run setup:check` to check for template releases. A clean checkout,
+a committed `.copier-answers.yml` and [uvx](https://docs.astral.sh/uv/) are
+required for `mise run setup:update`. Review the resulting changes before committing.
+Keep the recorded template source available.
+
+`mise run release:preview` uses jq to validate release metadata and summarize
+pending commits. Hosted releases require explicit configuration.
+See [CONTRIBUTORS.md](CONTRIBUTORS.md) for project credits.
+Use `mise run contributors:update` to refresh credits locally with Git and Ruby.
+{% if project_license == "Apache-2.0" %}
+## License
+
+This project uses the [Apache License 2.0](LICENSE).
+See [skill sources](.agents/SOURCES.md) for third-party guidance.
+{% endif -%}

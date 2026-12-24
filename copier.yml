@@ -1,0 +1,69 @@
+_min_copier_version: 9.19.2
+_subdirectory: template
+_preserve_symlinks: true
+_exclude:
+  - .DS_Store
+  - _licenses
+_skip_if_exists:
+  - LICENSE
+  - pkg/*/LICENSE
+  - package.lock
+  - src/**
+  - pkg/*/src/**
+  - tests/**
+  - README.md
+  - CONTRIBUTORS.md
+  - CHANGELOG.md
+  - version.txt
+  - .release-please-manifest.json
+
+project_name:
+  type: str
+  default: "{{ _folder_name }}"
+  help: Project name (hyphens become underscores in the Blood namespace)
+  validator: >-
+    {%- if not (project_name | regex_search('^[a-z][a-z0-9_-]{0,62}\\Z')) -%}
+    Use a lowercase ASCII letter followed by up to 62 lowercase letters, digits, hyphens or underscores.
+    {%- elif project_name | replace('-', '_') in
+    ('all', 'as', 'assert', 'blood', 'break', 'catch', 'const', 'continue', 'copy',
+    'default', 'defer', 'dyn', 'else', 'ensures', 'enum', 'errdefer', 'extern',
+    'false', 'fail', 'fails', 'fn', 'for', 'fork', 'from', 'if', 'impl', 'in',
+    'is', 'layer', 'let', 'linear', 'loop', 'match', 'move', 'mut', 'namespace',
+    'needs', 'priv', 'provide', 'pub', 'race', 'requires', 'return', 'scope', 'self',
+    'service', 'shareable', 'std', 'struct', 'test', 'trait', 'true', 'try',
+    'type', 'view', 'where', 'while', 'aux', 'con', 'nul', 'prn') or
+    project_name | regex_search('^(com|lpt)[0-9]$') -%}
+    This name is reserved. Choose another project_name.
+    {%- endif -%}
+
+project_type:
+  type: str
+  choices: [cli, library]
+  default: cli
+workspace:
+  type: bool
+  default: false
+  help: Create a workspace with the starter under pkg/<project_name>
+project_license:
+  type: str
+  choices: ["Apache-2.0", ""]
+  default: Apache-2.0
+  help: Include the Apache License 2.0 or leave blank for a custom license
+distribute:
+  type: bool
+  default: false
+  help: Attach binary archives to GitHub releases
+  validator: >-
+    {% if distribute and project_type == "library" %}Libraries have no binary to distribute.{% endif %}
+
+setup_repository:
+  type: str
+  default: ""
+  help: Optional GitHub owner/repository hosting the template and its reusable workflows
+  validator: >-
+    {%- if setup_repository and not (setup_repository | regex_search('^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}\\Z')) -%}
+    Use owner/repository without a URL, ref or whitespace, or leave this blank.
+    {%- elif setup_repository and (not _copier_conf.vcs_ref_hash or
+    not (_copier_answers.get('_commit', '') | regex_search('^v?[0-9]+[.][0-9]+[.][0-9]+$'))) -%}
+    Shared workflows require a stable Git tag available in the named repository.
+    {%- endif -%}

@@ -1,0 +1,30 @@
+name: Test the Blood template
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.14.0
+          enable-cache: false
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        with:
+          version: 2026.12.17
+          cache: false
+          install: false
+      - name: Test generated projects and template upgrades
+        env:
+          CHECK_RELEASE_ENGINE: "1"
+        run: mise exec github:rhysd/actionlint@1.7.12 -- bash tests/template.sh
+      - name: Consume tagged Blood packages
+        run: bash tests/consumer.sh

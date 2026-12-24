@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Start the Blood daemon"
+set -euo pipefail
+source .mise/project.sh
+exec blood daemon start

@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Show Blood daemon status"
+set -euo pipefail
+source .mise/project.sh
+exec blood daemon status

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Check for newer tagged template releases without updating files"
+set -euo pipefail
+exec .mise/copier check-update "$@"

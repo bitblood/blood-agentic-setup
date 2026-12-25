@@ -7,6 +7,7 @@ Run `mise run setup` once. It downloads the official Blood skill and installs a 
 | Command | Use |
 | --- | --- |
 | `mise run test -k NAME -x` | Run matching tests while you work |
+| `mise run dev ARGS` | Run a CLI from its current code |
 | `mise run gate` | Everything that must pass. CI runs the same |
 | `mise tasks` | List all commands, including this project's own |
 

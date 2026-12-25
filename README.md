@@ -20,11 +20,12 @@ Do the steps in order. Each ends with a check; stop and fix a failed check befor
 | --- | --- |
 | Project name: lowercase words with hyphens, such as `hello-tools` | None, ask |
 | Command-line app (`cli`) or `library`? | `cli` |
+| For a CLI: publish downloads for `linux`, `macos` or both with each release (`release_cli`)? | None, [add it later](#publish-a-cli) |
 | Several packages in one repository (`workspace`)? | `false` |
 | License: `Apache-2.0`, or empty to add your own | `Apache-2.0` |
-| GitHub owner, a user or an organization | None, ask |
+| GitHub owner, a user or an organization (`github_owner`) | None, ask |
 | Private or public? On GitHub's free plan, branch rules work only for public repositories | `private` |
-| Automatic releases from a labeled PR? | Yes |
+| Releases from a labeled PR? | Yes |
 
 ### 2. Install the tools
 
@@ -38,11 +39,23 @@ git --version && mise --version && uvx --version && clang --version && gh auth s
 
 ### 3. Create the project
 
-The folder must not exist yet. Leave out options that keep their default.
+The folder must not exist yet. **People** run this and answer the questions:
+
+```sh
+bash <(curl -fsSL https://raw.githubusercontent.com/bitblood/blood-agentic-setup/trunk/setup.sh) hello-tools
+```
+
+**Agents** pass the answers. Leave out options that keep their default:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/bitblood/blood-agentic-setup/trunk/setup.sh |
-  bash -s -- hello-tools --data project_type=cli --data workspace=false --data project_license=Apache-2.0
+  bash -s -- hello-tools --defaults --data github_owner=your-name --data project_type=cli --data workspace=false \
+  --data 'release_cli=[linux, macos]' --data project_license=Apache-2.0
+```
+
+Then:
+
+```sh
 cd hello-tools
 mise trust
 mise run setup
@@ -68,27 +81,28 @@ gh repo create "$REPO" "--$VISIBILITY" --source . --remote origin
 
 ### 5. Allow releases
 
-Skip this step if you don't want automatic releases.
+Releases are on by default, and nothing is published until you merge a labeled release PR. GitHub only has to allow the workflow to open that PR.
 
 1. **Owner, only for an organization:** open `https://github.com/organizations/YOUR-ORG/settings/actions`. Under "Workflow permissions", turn on **Allow GitHub Actions to create and approve pull requests** and save. This allows every repository in the organization to use it.
-2. Turn on the same setting for this repository, then turn on releases:
+2. Turn on the same setting for this repository:
 
 ```sh
 gh api -X PUT "repos/$REPO/actions/permissions/workflow" \
   -f default_workflow_permissions=read -F can_approve_pull_request_reviews=true
-gh variable set ENABLE_RELEASES --body true -R "$REPO"
 ```
 
-**Check:** both commands work. An error with "organization does not allow" means the owner has not done part 1 yet.
+**Check:** the command works. An error with "organization does not allow" means the owner has not done part 1 yet.
+
+If you don't want releases, run `gh workflow disable release.yml -R "$REPO"` after step 6 instead. Template updates keep it off.
 
 ### 6. Push
 
 ```sh
-git push -u origin trunk
+git push -u origin main
 gh run list -R "$REPO"
 ```
 
-**Check:** after about a minute, the CI run succeeds. With releases on, `gh pr list -R "$REPO"` also shows "Release: choose a version". Leave that PR open until you want to release.
+**Check:** after about a minute, the CI run succeeds. `gh pr list -R "$REPO"` also shows "Release: choose a version". Leave that PR open until you want to release.
 
 If the push asks for a password, run `gh auth setup-git`. If it is refused because of a workflow file, run `gh auth refresh -s workflow`. Then push again.
 
@@ -122,7 +136,7 @@ JSON
 
 Raise `required_approving_review_count` to `1` if someone else must approve each PR.
 
-**Check:** `gh api "repos/$REPO/rules/branches/trunk" --jq '.[].type'` lists `pull_request` and `required_status_checks`. An error about upgrading means the free plan does not support this for a private repository. The project still works, but nothing stops a merge with a failed check.
+**Check:** `gh api "repos/$REPO/rules/branches/main" --jq '.[].type'` lists `pull_request` and `required_status_checks`. An error about upgrading means the free plan does not support this for a private repository. The project still works, but nothing stops a merge with a failed check.
 
 ### GitHub settings at a glance
 
@@ -131,7 +145,7 @@ The same settings in the browser, for anyone who prefers clicking:
 | Setting | Where | Value |
 | --- | --- | --- |
 | Actions may create PRs | Organization, then repository: Settings > Actions > General > Workflow permissions | On. Keep "Read repository contents" selected |
-| Releases | Repository: Settings > Secrets and variables > Actions > Variables | `ENABLE_RELEASES` = `true` |
+| Releases | Repository: Actions > Release > ... > Disable workflow | Leave on, or disable it to turn releases off |
 | Branch protection | Repository: Settings > Rules > Rulesets > New branch ruleset | Active, on the default branch: require a pull request, and require the status check `gate` |
 
 No secrets or tokens are needed. The release labels are created automatically.
@@ -150,6 +164,7 @@ Replace the greeting example with your own code, and describe the project in `RE
 | `bandage.toml`, `blood-lint.json` | Limits and lint rules |
 | `.github/workflows/ci.yml` | Runs `mise run gate` on every PR and merge, on Linux amd64 and arm64 |
 | `.github/workflows/release.yml`, `.github/release.sh` | The release PR |
+| `install.sh` | Installs your CLI. Only with `release_cli` |
 
 `mise run setup` downloads the [official Blood skill](https://github.com/anomalyco/blood/tree/dev/skills/blood) from its `dev` branch. Run it again for the newest version. It also installs a pre-commit hook, unless the project already has one.
 
@@ -164,6 +179,17 @@ Replace the greeting example with your own code, and describe the project in `RE
 | `blood build`, for CLIs | No | Yes |
 
 Blood has no formatter yet, and nothing checks `snake_case`. The limits of 150 lines per function and 1,500 per file are written rules in `AGENTS.md`. Change what runs before a commit in the `pre-commit` task in `mise.toml`.
+
+## Develop
+
+| Command | Use |
+| --- | --- |
+| `mise run dev Ada` | Run the current code of a CLI. Put `--` before options: `mise run dev -- --help` |
+| `mise run test -k NAME` | Run matching tests |
+| `mise run build` | Build `dist/<name>` for your own computer |
+| `mise run gate` | Everything CI checks |
+
+To use your build from other folders, link it once with `ln -s "$PWD/dist/hello-tools" ~/.local/bin/`. Each `mise run build` then updates it. You need no release to test your changes.
 
 ## Your own tasks
 
@@ -189,17 +215,46 @@ Both are safe for your code. The next build is slower, and `blood test --failed`
 
 ## Releases
 
-Turn them on in [step 5](#5-allow-releases).
+They need the setting from [step 5](#5-allow-releases).
 
 1. After each merge, the release PR lists the merged PRs and their authors since the last version. Work pushed without a PR is not listed.
 2. A maintainer adds one label: `release:patch`, `release:minor` or `release:major`. The PR title shows the new version. New merges keep the label.
-3. Merge once `gate` is green. The gate runs again and the version is tagged and published. CLIs include Linux builds for amd64 and arm64.
+3. Merge once `gate` is green. The gate runs again and the version is tagged and published. With [`release_cli`](#publish-a-cli), your CLI is built and attached.
 
 Without the branch rule from [step 7](#7-protect-the-branch), merging without a label publishes nothing. Branches must be named `main`, `master` or `trunk`.
 
+## Publish a CLI
+
+A new CLI project builds and tests its program but publishes only a version tag and notes. To add downloads, choose the systems when you create the project or at any time later:
+
+```sh
+uvx copier update                                                    # people: answer the questions
+uvx copier update --defaults --data 'release_cli=[linux, macos]'     # agents
+```
+
+This adds `install.sh` and the build jobs to `release.yml`. Review and merge it like any change. The choice is saved in `.copier-answers.yml`; `release_cli=[]` removes everything again.
+
+| Choice | Each release includes |
+| --- | --- |
+| `linux` | Builds for amd64 and arm64. They need glibc 2.36 or newer, as in Debian 12 and Ubuntu 24.04 |
+| `macos` | A build for Apple Silicon. In private repositories, GitHub charges more for Mac minutes |
+| Either | `SHA256SUMS.txt` and `install.sh` |
+
+Each release shows its install command. The repository must be public:
+
+```sh
+curl -fsSL https://github.com/your-org/my-cli/releases/latest/download/install.sh | sh                 # latest version
+curl -fsSL https://github.com/your-org/my-cli/releases/latest/download/install.sh | sh -s -- 1.2.0     # one version
+mise use -g github:your-org/my-cli                                                                     # with mise
+```
+
+`install.sh` picks the file for the computer, checks its checksum and installs to `~/.local/bin`, or to `INSTALL_DIR`. mise may hide a release for its first 24 hours; add the version, such as `@1.2.0`, to get it sooner. PR checks run only on Linux, so a problem on Macs first shows up in the release, which is then not published.
+
 ## Update a project
 
-Commit your work, then run `uvx copier update --defaults` in the project. It fetches the latest version of this template's `trunk`. It updates the skills, workflows, `AGENTS.md` and `.gitignore` and keeps your additions to them. If you both changed the same lines, Git shows a conflict.
+Commit your work, then run `uvx copier update --defaults` in the project. Without `--defaults` it also asks the setup questions again. It fetches the latest version of this template's `trunk`. It updates the skills, workflows, `AGENTS.md` and `.gitignore` and keeps your additions to them. If you both changed the same lines, Git shows a conflict.
+
+Projects created when releases needed the variable `ENABLE_RELEASES` now have them on, and their CLI downloads need `release_cli`. The variable does nothing and can be deleted. Updates never change `mise.toml`, so add `dev = "blood run NAMESPACE.main --"` yourself if you want it.
 
 Updates never touch code, README, license, manifests, `mise.toml`, `bandage.toml` or `blood-lint.json`. Change tool versions yourself in `mise.toml`.
 

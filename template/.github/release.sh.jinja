@@ -60,7 +60,11 @@ pr)
     if [[ -n $open ]]; then
         gh api -X PATCH "repos/$repo/pulls/$(jq .number <<<"$open")" --silent -f title="$title" -f body="$body"
     else
-        gh pr create --head "$branch" --base "$BASE" --title "$title" --body "$body"
+        if ! error=$(gh pr create --head "$branch" --base "$BASE" --title "$title" --body "$body" 2>&1); then
+            [[ $error == *'not permitted to create'* ]] || { echo "$error" >&2; exit 1; }
+            echo "::warning title=Releases are not set up::Allow GitHub Actions to create pull requests in https://github.com/$repo/settings/actions (first in the organization, if there is one), then run this workflow again. To turn releases off, run: gh workflow disable release.yml"
+            exit
+        fi
     fi
     if [[ -n $version ]]; then
         status "$(git rev-parse HEAD)" success "v$version is ready. The gate runs again before publishing"
@@ -87,9 +91,19 @@ version)
     echo "tag=v$version" >>"$GITHUB_OUTPUT"
     ;;
 publish)
-    shopt -s nullglob
-    notes "$2" "$GITHUB_SHA" | gh release create "$2" --repo "$repo" --target "$GITHUB_SHA" \
-        --title "$2" --notes-file - dist/*.tar.gz
+{%- if release_cli %}
+    sed "s|^repo=.*|repo=$repo|" install.sh >dist/install.sh
+    (cd dist && shasum -a 256 *.tar.gz >SHA256SUMS.txt)
+{%- endif %}
+    {
+{%- if release_cli %}
+        # Downloads from a private repository need a login, which install.sh does not have.
+        [[ $(gh api "repos/$repo" --jq .private) == true ]] ||
+            printf '## Install\n\n```sh\ncurl -fsSL https://github.com/%s/releases/latest/download/install.sh | sh\n```\n\n' "$repo"
+{%- endif %}
+        notes "$2" "$GITHUB_SHA"
+    } | gh release create "$2" --repo "$repo" --target "$GITHUB_SHA" \
+        --title "$2" {% if release_cli %}dist/*.tar.gz dist/SHA256SUMS.txt dist/install.sh {% endif %}--notes-file -
     ;;
 *) echo 'Usage: release.sh pr | version | publish TAG' >&2; exit 2 ;;
 esac

@@ -10,6 +10,7 @@ lint = "blood lint ."
 bandage = ["bandage", "bandage complexity --fail-on warn"]
 test = "blood test"
 {% if project_type == 'cli' -%}
+dev = "blood run {{ project_name | replace('-', '_') }}.main --"
 build = "blood build {{ project_name | replace('-', '_') }}.main -o dist/{{ package_name }}"
 {% endif %}
 [tasks.gate]

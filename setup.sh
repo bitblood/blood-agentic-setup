@@ -4,10 +4,12 @@ set -euo pipefail
 
 usage() {
     cat <<'HELP'
-Usage: bash setup.sh DESTINATION [--data KEY=VALUE]... [--vcs-ref REF]
+Usage: bash setup.sh DESTINATION [--defaults] [--data KEY=VALUE]... [--vcs-ref REF]
 Example: bash setup.sh my-lib --data project_type=library --data workspace=true
 
 DESTINATION must be new. It supplies the default package name.
+Asks for each option without --data. With --defaults, or without a terminal,
+it asks nothing.
 Defaults to https://github.com/bitblood/blood-agentic-setup.git for setup
 and updates. Set BLOOD_SETUP_SOURCE to use a fork or a local checkout.
 HELP
@@ -32,6 +34,8 @@ if [[ -e "$destination" || -L "$destination" ]]; then
 fi
 
 options=()
+ask=yes
+[[ -t 0 && -t 1 ]] || ask=no
 revision=
 while (($#)); do
     case "$1" in
@@ -42,6 +46,7 @@ while (($#)); do
                 *) options+=("$1" "$2") ;;
             esac
             shift 2 ;;
+        -l|--defaults) ask=no; shift ;;
         --vcs-ref=*) revision=${1#*=}; shift ;;
         --data=*) options+=("$1"); shift ;;
         *) usage >&2; exit 2 ;;
@@ -52,8 +57,9 @@ command -v git >/dev/null || { echo "Install Git first." >&2; exit 1; }
 command -v uvx >/dev/null || { echo "Install uv (including uvx) from https://docs.astral.sh/uv/ and retry." >&2; exit 1; }
 # The latest commit on the default branch, unless --vcs-ref selects another.
 options+=(--vcs-ref "${revision:-HEAD}")
-uvx --from copier==9.19.2 copier copy --defaults --quiet ${options[@]+"${options[@]}"} "$source_repo" "$destination"
-git init -q -b trunk "$destination"
+[[ $ask == yes ]] || options+=(--defaults)
+uvx --from copier==9.19.2 copier copy --quiet "${options[@]}" "$source_repo" "$destination"
+git init -q -b main "$destination"
 printf 'Created %s. Review the files, then run:\n' "$destination"
 printf '  cd %q\n  mise trust\n  mise run setup\n  mise run gate\n' "$destination"
 echo 'Commit the generated files before updating from the template.'

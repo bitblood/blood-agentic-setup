@@ -3,7 +3,7 @@
 . "$(dirname "$0")/lib.sh"
 
 project cli &
-project cli-ws --data workspace=true &
+project cli-ws --defaults --data workspace=true &
 project lib --data project_type=library &
 project lib-ws --data project_type=library --data workspace=true &
 wait
@@ -23,6 +23,7 @@ done
 for name in cli cli-ws; do
     cd "$tmp/$name"
     test "$("dist/$name" Ada)" = 'Hello, Ada!' || fail "$name binary"
+    test "$(mise run dev Ada 2>/dev/null)" = 'Hello, Ada!' || fail "$name dev"
 done
 echo 'ok: the gate builds working binaries'
 
@@ -86,6 +87,25 @@ if store "$tmp/lib-ws" >/dev/null; then fail 'clean-cache kept a deleted project
 store "$tmp/lib" >/dev/null && store "$tmp/cli-ws" >/dev/null || fail 'clean-cache removed a live project'
 echo 'ok: clean and clean-cache'
 
+# Publishing the CLI can be added later and removed again.
+cd "$tmp/cli"
+update() { uvx --from copier==9.19.2 copier update --defaults --quiet "$@"; }
+test ! -e install.sh || fail 'install.sh without release_cli'
+commit . 'feat: library test'
+update --data 'release_cli=[linux, macos]'
+test -f install.sh && grep -q 'ubuntu-24.04-arm, macos-15' .github/workflows/release.yml || fail 'release_cli not added'
+mise exec github:rhysd/actionlint@1.7.12 -- actionlint || fail 'release_cli workflows'
+commit . 'feat: publish the CLI'
+update
+test -z "$(git status --porcelain)" || fail 'update forgot release_cli'
+update --data 'release_cli=[]'
+test ! -e install.sh || fail 'release_cli not removed'
+if grep -qE 'macos|artifact' .github/workflows/release.yml; then fail 'CLI builds not removed'; fi
+if bash "$root/setup.sh" "$tmp/bad" --data project_type=library --data 'release_cli=[linux]' >/dev/null 2>&1; then
+    fail 'library with downloads accepted'
+fi
+echo 'ok: CLI publishing is added and removed by an update'
+
 # A template update brings new shared files and keeps everything the project owns.
 cd "$tmp/cli-ws"
 printf '\n[tasks]\nmine = "echo my own task"\n' | sed '1,2d' >"$tmp/mine"
@@ -101,7 +121,7 @@ sed -i.bak 's/^## Start$/## Start here/' template/AGENTS.md && rm template/AGENT
 echo '/new-ignore/' | cat - template/.gitignore >x && mv x template/.gitignore
 commit . update
 cd "$tmp/cli-ws"
-uvx --from copier==9.19.2 copier update --defaults --quiet
+update
 cmp mise.toml "$tmp/mise.before" || fail 'update changed mise.toml'
 test "$(mise run mine 2>/dev/null)" = 'my own task' || fail 'own task'
 test "$(mise run script 2>/dev/null)" = 'my script' || fail 'own script'

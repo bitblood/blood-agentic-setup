@@ -11,9 +11,21 @@
 Once a version is released, run this in your app's folder:
 
 ```sh
-blood pkg add https://github.com/your-org/{{ project_name }}.git --tag v0.1.0 --name {{ package }}{% if workspace %} --path {{ member_path }}{% endif %}
+blood pkg add https://github.com/{{ github_owner or 'your-org' }}/{{ project_name }}.git --tag v0.1.0 --name {{ package }}{% if workspace %} --path {{ member_path }}{% endif %}
 ```
-{% endif %}
+{% endif %}{% if project_type == 'cli' %}
+## Install
+{% if release_cli %}
+Once a version is released:
+
+```sh
+curl -fsSL https://github.com/{{ github_owner or 'your-org' }}/{{ project_name }}/releases/latest/download/install.sh | sh
+```
+
+Add `-s -- 1.2.0` after `sh` for one version. With mise: `mise use -g github:{{ github_owner or 'your-org' }}/{{ project_name }}`.
+{% else %}
+See the [latest release](https://github.com/{{ github_owner or 'your-org' }}/{{ project_name }}/releases/latest).
+{% endif %}{% endif %}
 ## Develop
 
 You need [mise](https://mise.jdx.dev/) and Clang 16+. mise installs the rest.
@@ -23,18 +35,22 @@ mise trust
 mise run setup   # install the pre-commit hook and the official Blood skill
 mise run gate    # check, lint, Bandage, tests{% if project_type == 'cli' %} and build{% endif %}
 {% if project_type == 'cli' -%}
-dist/{{ package_name }} Ada
+mise run dev Ada # run the current code without a build
 {% endif -%}
 ```
-
+{% if project_type == 'cli' %}
+The gate also builds `dist/{{ package_name }}`. To try it from other folders, link it once: `ln -s "$PWD/dist/{{ package_name }}" ~/.local/bin/`. Then `mise run build` updates it.
+{% endif %}
 Add your own commands to `mise.toml`. Coding agents start from [AGENTS.md](AGENTS.md).
 
 ## Release
 
-Once: allow GitHub Actions to create pull requests (Settings > Actions > General, first in the organization, then in the repository). Then set the repository variable `ENABLE_RELEASES` to `true` and require the `gate` check on the default branch.
+Once: allow GitHub Actions to create pull requests (Settings > Actions > General, first in the organization, then in the repository). Then require the `gate` check on the default branch.
 
-After that, a release PR lists every merged PR since the last version. Add `release:patch`, `release:minor` or `release:major` to choose the version, then merge it to publish.
-
+After that, a release PR lists every merged PR since the last version. Add `release:patch`, `release:minor` or `release:major` to choose the version, then merge it to publish. To turn releases off, run `gh workflow disable release.yml`.
+{% if project_type == 'cli' and not release_cli %}
+To publish downloads and an installer too, run `uvx copier update` and choose the systems. Each release then shows its install command.
+{% endif %}
 ## Update from the template
 
 ```sh

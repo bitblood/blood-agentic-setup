@@ -37,6 +37,12 @@ project_name:
     This name is reserved. Choose another project_name.
     {%- endif -%}
 
+github_owner:
+  type: str
+  default: ""
+  help: GitHub user or organization, for the install commands (blank = add it later)
+  validator: >-
+    {% if github_owner and not (github_owner | regex_search('^[A-Za-z0-9][A-Za-z0-9-]*\\Z')) %}Use only the name, such as bitblood.{% endif %}
 project_type:
   type: str
   choices: [cli, library]
@@ -60,6 +66,16 @@ member_path:
     {%- endif -%}
   validator: >-
     {% if 'member_path' in _copier_conf.data %}The member path follows the selected layout.{% endif %}
+release_cli:
+  type: str
+  when: "{{ project_type == 'cli' }}"
+  multiselect: true
+  default: []
+  choices:
+    Linux (amd64 and arm64): linux
+    macOS (Apple Silicon): macos
+  help: Publish the CLI for these systems with each release (none = add it later)
+  validator: "{% if release_cli and project_type != 'cli' %}Only a CLI has downloads. Leave out release_cli.{% endif %}"
 project_license:
   type: str
   choices: ["Apache-2.0", ""]

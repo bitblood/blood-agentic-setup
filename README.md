@@ -253,6 +253,17 @@ They need the setting from [step 5](#5-allow-releases).
 
 Without the branch rule from [step 7](#7-protect-the-branch), merging without a label publishes nothing. Branches must be named `main`, `master` or `trunk`. Forks do not release.
 
+### Release notes
+
+There are no changeset files. The title of each merged PR becomes one line, so write it for users: "Add CSV export", not "refactor writer". Start it with `Breaking:` when users must change something.
+
+| To change the notes | Edit |
+| --- | --- |
+| Before publishing | The title of the original PR, also after it is merged |
+| After publishing | The release: **Releases** > pencil icon, or `gh release edit v1.2.0 --notes-file notes.md` |
+
+Do not edit the text of the release PR. It is replaced after each merge or label change, and publishing does not use it.
+
 ## Publish a CLI
 
 A new CLI project builds and tests its program but publishes only a version tag and notes. To add downloads, choose the systems when you create the project or at any time later:

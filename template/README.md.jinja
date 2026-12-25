@@ -47,7 +47,7 @@ Add your own commands to `mise.toml`. Coding agents start from [AGENTS.md](AGENT
 
 Once: allow GitHub Actions to create pull requests (Settings > Actions > General, first in the organization, then in the repository). Then require the `gate` check on the default branch.
 
-After that, a release PR lists every merged PR since the last version. Add `release:patch`, `release:minor` or `release:major` to choose the version, then merge it to publish. To turn releases off, run `gh workflow disable release.yml`.
+After that, a release PR lists every merged PR since the last version. Add `release:patch`, `release:minor` or `release:major` to choose the version, then merge it to publish. PR titles become the release notes; edit a title to correct its line. To turn releases off, run `gh workflow disable release.yml`.
 {% if project_type == 'cli' and not release_cli %}
 To publish downloads and an installer too, run `uvx copier update` and choose the systems. Each release then shows its install command.
 {% endif %}

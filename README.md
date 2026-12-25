@@ -6,7 +6,7 @@ A small template for Blood projects: tests, one check command, skills for any co
 
 Give your agent this message:
 
-> Set up a new Blood project by following "Set up a repository" in https://github.com/bitblood/blood-agentic-setup/blob/trunk/README.md. Ask me the questions in step 1 first.
+> Set up a new Blood project by following "Set up a repository" in https://github.com/bitblood/blood-agentic-setup/blob/main/README.md. Ask me the questions in step 1 first.
 
 ## Set up a repository
 
@@ -42,13 +42,13 @@ git --version && mise --version && uvx --version && clang --version && gh auth s
 The folder must not exist yet. **People** run this and answer the questions:
 
 ```sh
-bash <(curl -fsSL https://raw.githubusercontent.com/bitblood/blood-agentic-setup/trunk/setup.sh) hello-tools
+bash <(curl -fsSL https://raw.githubusercontent.com/bitblood/blood-agentic-setup/main/setup.sh) hello-tools
 ```
 
 **Agents** pass the answers. Leave out options that keep their default:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/bitblood/blood-agentic-setup/trunk/setup.sh |
+curl -fsSL https://raw.githubusercontent.com/bitblood/blood-agentic-setup/main/setup.sh |
   bash -s -- hello-tools --defaults --data github_owner=your-name --data project_type=cli --data workspace=false \
   --data 'release_cli=[linux, macos]' --data project_license=Apache-2.0
 ```
@@ -256,7 +256,7 @@ GitHub sometimes has no free Mac for a while and cancels that build. Nothing is 
 
 ## Update a project
 
-Commit your work, then run `uvx copier update --defaults` in the project. Without `--defaults` it also asks the setup questions again. It fetches the latest version of this template's `trunk`. It updates the skills, workflows, `AGENTS.md` and `.gitignore` and keeps your additions to them. If you both changed the same lines, Git shows a conflict.
+Commit your work, then run `uvx copier update --defaults` in the project. Without `--defaults` it also asks the setup questions again. It fetches the latest version of this template's `main`. It updates the skills, workflows, `AGENTS.md` and `.gitignore` and keeps your additions to them. If you both changed the same lines, Git shows a conflict.
 
 Projects created when releases needed the variable `ENABLE_RELEASES` now have them on, and their CLI downloads need `release_cli`. The variable does nothing and can be deleted. Updates never change `mise.toml`, so add `dev = "blood run NAMESPACE.main --"` yourself if you want it.
 

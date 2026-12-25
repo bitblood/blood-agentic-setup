@@ -17,5 +17,5 @@ project() { # NAME [options]
 
 mkdir "$tmp/template"
 cp -R "$root/copier.yml" "$root/template" "$tmp/template/"
-git -C "$tmp/template" init -q -b trunk
+git -C "$tmp/template" init -q -b main
 commit "$tmp/template" template

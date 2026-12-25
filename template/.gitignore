@@ -2,6 +2,8 @@
 .blood/
 .blood-db/
 /dist/
+# Local specs and task lists. Add !/plans/ below the managed section to share them.
+/plans/
 /mise.local.toml
 /mise.local.lock
 /.env

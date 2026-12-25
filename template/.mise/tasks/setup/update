@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Update a clean project to the latest template release or a specific vX.Y.Z tag"
+#MISE description="Update skills, mise tasks and workflows from the recorded Bitblood source"
 set -euo pipefail
 
 apply_update() {
@@ -30,7 +30,7 @@ apply_update() {
     fi
     SETUP_CHECK=0 mise run setup
     mise run gate
-    echo 'Verification complete. Review git status and git diff before committing changes.'
+    echo 'Bitblood update verified. Review git status and git diff before committing changes.'
 }
 
 # Load the entire function before Copier can replace this script.

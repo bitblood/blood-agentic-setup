@@ -4,6 +4,9 @@
 require 'open3'
 require_relative 'package'
 
+# Release notes are UTF-8, even when a minimal container sets no locale.
+Encoding.default_external = Encoding::UTF_8
+
 module Release
   extend self
   BUMPS = %w[patch minor major].freeze

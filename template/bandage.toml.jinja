@@ -1,0 +1,11 @@
+# List libraries with consumers outside this workspace by manifest name.
+# Add new public packages here when publishing additional libraries.
+public_packages = [{% if project_type == 'library' %}"{{ project_name | replace('-', '_') }}"{% endif %}]
+
+[complexity]
+# Warn when a function's cognitive complexity exceeds this score.
+max = 50
+
+[rules]
+# Explain intentional exceptions so reviewers can verify them.
+missing-suppression-reason = "warn"

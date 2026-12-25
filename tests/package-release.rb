@@ -28,7 +28,7 @@ ARGV.each do |project|
   Dir.mktmpdir("blood-package-") do |tmp|
     run("git", "clone", "-q", "--no-local", File.expand_path(project), tmp)
     Dir.chdir(tmp) do
-      manifest = Dir["package.blood", "pkg/*/package.blood"].fetch(0)
+      manifest = Dir["package.blood", "pkg/*/package.blood", "apps/*/package.blood"].fetch(0)
       baseline = File.binread(manifest)
       lock = File.binread("package.lock")
       # No change fragment, even a feat: commit does not trigger a release.

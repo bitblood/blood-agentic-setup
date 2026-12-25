@@ -10,7 +10,7 @@ if [[ -f workspace.blood && -n ${MISE_ORIGINAL_CWD:-} ]]; then
         [[ $arg == -* ]] && continue
         if [[ $arg == pkg ]]; then
             member=$(cd -- "$MISE_ORIGINAL_CWD" && pwd -P)
-            if [[ $member == "$(pwd -P)"/pkg/* ]]; then cd -- "$member"; fi
+            if [[ $member == "$(pwd -P)"/pkg/* || $member == "$(pwd -P)"/apps/* ]]; then cd -- "$member"; fi
         fi
         break
     done

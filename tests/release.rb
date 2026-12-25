@@ -159,7 +159,7 @@ Dir.mktmpdir('release-flow') do |dir|
   work = File.join(dir, 'checkout')
   FileUtils.mkdir_p(File.join(work, '.changesets'))
   Dir.chdir(project) do
-    Dir.glob('{.changesets/README.md,package.blood,version.txt,pkg/*/package.blood,Cargo.toml,crates/*/Cargo.toml,Cargo.lock}').each do |path|
+    Dir.glob('{.changesets/README.md,package.blood,version.txt,pkg/*/package.blood,apps/*/package.blood,Cargo.toml,crates/*/Cargo.toml,Cargo.lock}').each do |path|
       FileUtils.mkdir_p(File.join(work, File.dirname(path)))
       FileUtils.cp(path, File.join(work, path))
     end
@@ -247,7 +247,7 @@ Dir.mktmpdir('release-flow') do |dir|
     assert(log.include?(line) && log.include?('Use the new filter. — [@sam](https://github.com/sam)'), 'Wrong source authors')
     message = git('show', '-s', '--format=%B', 'release/next')
     assert(!message.include?('@example.invalid'), 'Email leaked into release snapshot')
-    assert(ReleaseCredits.replay([file], 'Managed by release-selection').empty?, 'Legacy release rejected')
+    assert(ReleaseCredits.replay([file], 'Managed by release-selection').empty?, 'Expected an empty credit list without attribution metadata')
     paths = Release.changes.keys
     rejects(/Invalid release author/) { ReleaseCredits.replay(paths, message.sub(source, '0' * 40)) }
     rejects(/Invalid release author/) { ReleaseCredits.replay(paths, message.sub('ana', 'malicious](url)')) }

@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+#MISE description="Lint owned Blood sources using the project lexicon"
+set -euo pipefail
+source .mise/project.sh
+{% if workspace -%}
+roots=()
+for dir in apps pkg; do
+    if [[ -d $dir ]]; then roots+=("$dir/"); fi
+done
+exec blood lint "${roots[@]}" "$@"
+{% else -%}
+exec blood lint . "$@"
+{% endif -%}

@@ -23,16 +23,40 @@ archive, release metadata and tracked files. Project changes should include any
 required lockfile update. Require the check on the protected default branch
 and review edits to CI and its scripts.
 
+The first step of `mise run gate` runs the same Ruby checker as
+`mise run lint:structure`. It applies the [project conventions](../README.md#organize-a-project)
+to the whole checkout, including local files before the first commit.
+The gate also validates pending changesets and prints Bandage complexity warnings,
+which stay advisory unless the project raises their severity.
+The [PR template](../template/.github/PULL_REQUEST_TEMPLATE.md) asks for the
+observed behavior, verification and release impact. The [issue templates](../template/.github/ISSUE_TEMPLATE)
+ask for reproducible examples. Customize them in the project. Maintainers
+decide who reviews workflow changes and where to report sensitive issues.
+
+On pull requests, the checkout includes the Git history needed for a
+[Bandage audit](https://github.com/anveld-dev/bandage#in-ci). CI compares
+the working tree with the merge base of the PR's target SHA and reports
+new or worsened findings as GitHub annotations. Errors fail the job.
+Warnings remain advisory. To reproduce the check locally, substitute the
+target branch or its SHA in `mise run bandage -- audit --base REF`.
+Use `mise run bandage` for a full scan, including any earlier issues.
+
 Choose the workflow source when generating a project.
 
 | Choice | Behavior |
 | --- | --- |
 | Leave `setup_repository` blank | Each consumer has a local copy of the reusable workflows. CI is independent of the setup repository. |
-| Set `setup_repository=owner/blood-agentic-setup` | Each caller references the selected template's full Git commit. The workflow host must [allow access](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations). |
+| Set `setup_repository=bitblood/blood-agentic-setup` | Each caller references the selected template's full Git commit. The workflow host must [allow access](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations). |
 
-Use the same Git repository for the workflow host and the template source.
-Commit `.copier-answers.yml`, executable tasks and regular skill files. Keep
-template tags immutable and separate from the product's tags.
+The installer records `https://github.com/bitblood/blood-agentic-setup.git`
+as the update source unless you override `BLOOD_SETUP_SOURCE`. Use the same
+Git repository for the workflow host and the template source.
+Commit `.copier-answers.yml`, executable tasks and regular skill files. Copier
+updates the `bb-*` skills. Online setup also refreshes `blood` independently
+from [upstream dev](https://github.com/anomalyco/blood/tree/dev/skills/blood).
+The CI and release workflows set `BLOOD_SKILL_SYNC=0` so they verify the
+reviewed commit without pulling newer guidance. Keep template tags immutable
+and separate from the product's tags.
 
 - For manual upgrades, run `mise run setup:check`, then `mise run setup:update`
   or request a particular release with `mise run setup:update -- v1.2.0`.
@@ -40,13 +64,33 @@ template tags immutable and separate from the product's tags.
 - For automatic PRs, generate from a reachable Git URL and enable
   [Renovate's Copier manager](https://docs.renovatebot.com/modules/manager/copier/)
   on each consumer. Grant the bot read access to the template and permission
-  to update workflows. It proposes a reviewed change including the new caller
-  pins. Automatic merge is off. Local absolute paths disable this manager.
-  Start with one project before rolling an update out across the rest.
-- Upgrade the compiler as a separate review. Check the [official release](https://github.com/anomalyco/blood/releases)
-  and its `SHA256SUMS.txt`, migration guide and API differences. Keep the
-  toolchain pin in the root manifest, checksums and compiler-specific guidance
-  together. Recheck `.Blood` dependencies and capability ceilings.
+  to update workflows. The rule targets the root `.copier-answers.yml` and
+  uses its `_commit` to find newer Git tags. On Mondays (UTC), Renovate can
+  open or refresh one **Bitblood template** PR for the latest release,
+  including major upgrades. Review changes to skills, tasks, workflows and
+  caller pins together. Automatic merge is off. The schedule applies only
+  to this template and requires a Renovate run during that window. Local
+  absolute paths disable this rule.
+
+## Project-owned tools
+
+New defaults apply when creating a project. Manual and Renovate Copier
+updates preserve existing tool configuration. Review tool upgrades in
+the consuming project.
+
+- For Blood, compare the [release](https://github.com/anomalyco/blood/releases),
+  migration notes, API differences and checksums. Change `toolchain` in the
+  root manifest and `.mise/blood.sha256` together. Review `mise run blood -- pkg update --dry-run`
+  for `.Blood` packages and commit any intentional lockfile changes.
+- For Bandage, update the version and all three hashes in `mise.toml`
+  against the [release checksums](https://github.com/anveld-dev/bandage/releases).
+  Check rule names and severity in `bandage.toml`. The starter Renovate rule
+  disables independent version bumps for this tool.
+- Owners can remove Bandage from `mise.toml` to skip installation and
+  the PR audit. Setup respects that choice on later runs.
+
+Run `mise run setup`, `mise run gate` and, for Bandage, `mise run bandage`.
+Review the diff including any refreshed upstream skill files.
 
 ## Release PR
 
@@ -170,33 +214,15 @@ and the job reports a warning. Run **Release selection** on the default branch
 or remove and reapply the label on the next PR. Avoid rerunning publication
 for a tag that already exists.
 
-### Upgrade from the original template
-
-Upgrading from v0.1.0 or v0.2.0 retires the standalone contributor list task
-and workflow. `mise run setup:update` removes the original boilerplate and
-recognizable generated lists when Ruby is available. It keeps customized
-acknowledgements or uncertain matches intact for manual review. A direct
-Copier update leaves an existing list in place. Keep any handwritten thanks
-and remove obsolete task links from your project-owned README. Existing
-changelogs are preserved. Future releases credit authors beside their notes.
-
-Before switching, finish or close any open Release Please PR and check existing
-tags. Carry pending user-facing notes into changesets explicitly. A clean
-`mise run setup:update` migrates the workflows, removes the Release Please
-configuration and preserves the package version, lockfile and previous changelog.
-A legacy version comment in `package.blood` is harmless. The first selected
-release removes it while preserving other manifest content. Refresh local
-README instructions as needed because that file belongs to each project.
-
 ## Install from a specific release
 
 For a hypothetical repository `team/data-tools` containing a workspace
-member called `small_work` in `pkg/small-work`, the released tag is enough.
+member called `small_work` in `pkg/small_work`, the released tag is enough.
 Run these commands in the consuming package's directory. When the consumer
 is a workspace, first change into the member that will use the dependency.
 
 ```sh
-mise run blood -- pkg add github:team/data-tools@v0.1.0 --name small_work --path pkg/small-work
+mise run blood -- pkg add github:team/data-tools@v0.1.0 --name small_work --path pkg/small_work
 mise run blood -- pkg fetch
 mise run gate
 ```

@@ -2,16 +2,56 @@
 
 {% set package = project_name | replace('-', '_') -%}
 {% if project_type == 'cli' -%}
-Run `dist/{{ project_name }} Ada` after building to print `Hello, Ada!`.
+Run `dist/{{ package_name }} Ada` after building to print `Hello, Ada!`.
 Omit the name for `Hello, world!`. A blank name or an extra argument returns exit code 2.
 {% else -%}
-`{{ package }}.greeting(name)` trims the supplied name and returns an optional greeting.
-A blank name produces `.None`. The package requires no host capabilities.
+Turn a name into a greeting. For example, `{{ package }}.greeting(" Ada ")`
+trims the spaces and returns `.Some("Hello, Ada!")`. The greeting is inside
+`.Some`. A blank name returns `.None`, so your app can skip the greeting.
+
+## Use the library in your app
+
+These steps assume you have a Blood app with mise set up. Once the library
+has a published Git tag, replace `your-org/{{ project_name }}` and `v0.1.0`
+with its repository and tag. Run the commands in your app's directory.
+For a workspace, start in the member that uses the library.
+{% if workspace %}
+The `--path` option selects this library inside the downloaded repository.
+{% endif %}
+```sh
+mise run blood -- pkg add https://github.com/your-org/{{ project_name }}.git --tag v0.1.0 --name {{ package }}{% if workspace %} --path {{ member_path }}{% endif %}
+mise run blood -- pkg fetch
+```
+
+Save this example as `{{ package }}_integration_tests.blood` in your app. Replace
+`sample_app` with the namespace at the top of your app's source files.
+
+```blood
+namespace sample_app
+
+test "greet a customer with {{ package }}" {
+    assert {{ package }}.greeting(" Ada ") == .Some("Hello, Ada!")
+    assert {{ package }}.greeting("   ") == .None
+}
+```
+
+```sh
+mise run test -- -k 'greet a customer with {{ package }}' -x
+```
+
+Expect one passing test. Try changing `Ada` to `Jože` in both the input and
+the expected result. The library needs no host permissions.
+
+Review and commit your app's `package.blood` and the root `package.lock`
+together. The lockfile records the exact commit and content hash. To upgrade,
+change the tag in the manifest, run `mise run blood -- pkg lock` and review
+the diff before running the gate.
 {% endif %}
 ## Develop
 
-Use Bash, Git, [mise](https://mise.jdx.dev/), Clang 16+, curl, tar and
-`shasum` or `sha256sum` on Apple Silicon macOS 15+ or a supported Linux host.
+Use Bash, Git, Ruby 2.6+, [mise](https://mise.jdx.dev/), Clang 16+, curl, tar and
+`shasum` or `sha256sum` on Apple Silicon macOS 15+ or Linux with glibc 2.34+
+on x86-64-v3 or arm64.
 Inspect `mise.toml`, `.mise/` and the compiler checksums before trusting the project.
 
 ```sh
@@ -20,7 +60,7 @@ mise run setup
 mise run test -- -k greeting -x
 mise run gate
 {% if project_type == 'cli' -%}
-dist/{{ project_name }} Ada
+dist/{{ package_name }} Ada
 {% endif -%}
 ```
 
@@ -29,63 +69,88 @@ Setup reuses a matching official installation or verifies and extracts an archiv
 under `.blood/toolchains/`. Set `BLOOD_ARCHIVE` to an existing release tarball
 for offline installation. Use `mise run setup:doctor` to check prerequisites.
 
-The gate checks the project, lints owned sources and runs the full test suite{% if project_type == 'cli' %},
+The starter lives {% if workspace %}in `{{ member_path }}/`{% else %}at the repository root{% endif %}. Keep `greeting.blood`
+and `greeting_tests.blood` beside `package.blood`. Use `mise run lint:structure`
+to check names, sidecar tests and size limits. See [project conventions](AGENTS.md#organize-blood-files).
+
+The gate checks structure, changesets and code, reports complex functions, then runs lint and the full test suite{% if project_type == 'cli' %},
 then builds the development binary. Use `mise run build` for a release build{% endif %}.
 The local check/build daemon starts on demand. Set `BLOOD_DAEMON=0` to disable it.
 {% if workspace %}
 Run `mise run blood -- pkg add NAME` and `mise run blood -- pkg remove NAME`
-from the member directory, such as `pkg/{{ project_name }}/`. Review that member's
+from the member directory, such as `{{ member_path }}/`. Review that member's
 `package.blood` and the workspace root's `package.lock` together.
 {% endif %}
 ## Navigate
 
-Read [AGENTS.md](AGENTS.md) for the engineering workflow and local skills.
-`mise run agent:skill` locates the compiler's bundled examples and reference files.
+Read [AGENTS.md](AGENTS.md) for the engineering workflow and `bb-*` skills.
+Online setup and updates fetch the [official Blood skill](https://github.com/anomalyco/blood/tree/dev/skills/blood)
+from `dev` into `.agents/skills/blood/` and refresh its Claude entry. Review and
+commit those files with the project. Offline setup or a failed download keeps
+the existing copy.
+The development branch can lead the pinned compiler. Check version-sensitive
+examples with the compiler or its reference at `mise run agent:skill`.
 
 ```sh
 mise run blood -- guide
-mise run blood -- map --sig {% if workspace %}pkg/{{ project_name }}/{% endif %}src/
+mise run blood -- map --sig '{{ package }}.*'
 mise run blood -- show --callers {{ package }}.greeting
 ```
 
 Blood is pre-alpha. Review migrations before changing the compiler pin.
 Its cryptography and TLS packages are unaudited and unsuitable for production.
-{% if project_type == 'library' %}
-## Use this library in another project
 
-After publishing the first tag, run the following from the consuming package's
-directory. If the consumer is a workspace, change into its member first.
-Replace `your-org/{{ project_name }}` with the actual GitHub repository and
-choose a published tag. Keep `--name` aligned with the package manifest.
+## Check a change with Bandage
+
+Mise installs [Bandage](https://github.com/anveld-dev/bandage) with the version
+and checksums in `mise.toml`. Run a full scan or trace a caller from the root.
 
 ```sh
-mise run blood -- pkg add https://github.com/your-org/{{ project_name }}.git --tag v0.1.0 --name {{ package }}{% if workspace %} --path pkg/{{ project_name }}{% endif %}
-mise run blood -- pkg fetch
-mise run blood -- show --sig {{ package }}.greeting
+mise run bandage
+mise run bandage -- trace {{ package }}.greeting
 ```
 
-Use the qualified name directly in the consuming source.
+After the first commit, run `mise run bandage -- audit --base HEAD` to check
+uncommitted changes. Use the actual target branch for a PR. CI reports
+new or worsened findings and fails on errors. Keep library names in
+[`public_packages`](bandage.toml) current when adding external APIs.
+See [the Bandage skill](.agents/skills/bb-bandage/SKILL.md) for focused checks.
 
-```blood
-test "library greeting" {
-    assert {{ package }}.greeting("Ada") == .Some("Hello, Ada!")
-}
-```
-
-Review and commit the consumer manifest and `package.lock` together. The lockfile
-pins a commit and content hash. To upgrade, change the tag in the consumer's
-`.Git` source, run `mise run blood -- pkg lock` and verify the diff and gate.
-Keep symlinks out of the Git tree because the Blood package fetcher rejects them.
-{% endif %}
 ## Maintain
 
-Use `mise run setup:check` to check for template releases. A clean checkout,
-a committed `.copier-answers.yml` and [uvx](https://docs.astral.sh/uv/) are
-required for `mise run setup:update`. Review the resulting changes before committing.
-Keep the recorded template source available.
+Commit `.copier-answers.yml` to keep the template source and revision available
+to every clone. Use [uvx](https://docs.astral.sh/uv/) and a clean checkout to
+update the shared skills, mise tasks and workflows together.
+
+```sh
+mise run setup:check
+mise run setup:update
+git status --short
+git diff
+```
+
+{% if _copier_answers.get('_src_path', '') == 'https://github.com/bitblood/blood-agentic-setup.git' -%}
+Updates come from [Bitblood](https://github.com/bitblood/blood-agentic-setup).
+With Renovate enabled, new tags can produce a grouped template PR on Mondays (UTC).
+{% else -%}
+Keep the template source recorded in `.copier-answers.yml` available.
+{% endif -%}
+Review changes before merging or committing. Use `mise run agent:sync-skill -- --check`
+to compare with upstream without replacing either skill directory.
+
+This project owns its README, code, tests, manifests, lockfile, tool versions,
+lint rules, Renovate settings and GitHub contribution templates. Template
+updates preserve those files. For a Blood upgrade, change the root compiler
+pin and `.mise/blood.sha256` together. For Bandage, change the version and
+platform checksums together in `mise.toml` and review `bandage.toml`. Rerun
+setup and the gate after either change.
 
 ## Release
 
+{% if project_type == 'library' -%}
+Keep symlinks out of the Git tree because the Blood package fetcher rejects them.
+
+{% endif -%}
 Add [a changeset](.changesets/README.md) for a user-facing change.
 Run `mise run release:preview` with Ruby 2.6+ to read the pending notes.
 The **Release** PR accumulates those entries without choosing a version.
@@ -104,5 +169,4 @@ on the default branch after confirming the preceding tag exists.
 ## License
 
 This project uses the [Apache License 2.0](LICENSE).
-See [skill sources](.agents/SOURCES.md) for third-party guidance.
 {% endif -%}

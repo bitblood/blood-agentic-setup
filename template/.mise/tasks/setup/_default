@@ -1,13 +1,21 @@
 #!/usr/bin/env bash
-#MISE description="Prepare the pinned compiler and fetch locked dependencies"
+#MISE description="Prepare Blood, Bandage, locked dependencies and the official Blood skill"
 set -euo pipefail
 source .mise/project.sh --bootstrap-compiler
+.mise/tasks/bandage --if-configured --ensure-installed
 .mise/tasks/setup/doctor
 blood pkg fetch
 
-if [[ -f CONTRIBUTORS.md && ${SETUP_CHECK:-1} == 0 ]] && command -v ruby >/dev/null &&
-    git show HEAD:.copier-answers.yml 2>/dev/null | grep -E '^_commit: v0\.[12]\.0$' >/dev/null; then
-    ruby .mise/retire-credits.rb
+# CI verifies the committed tree. Offline setup leaves the last copy intact.
+if [[ ${BLOOD_OFFLINE:-0} != 1 && ${BLOOD_SKILL_SYNC:-1} != 0 ]]; then
+    status=0
+    .mise/tasks/agent/sync-skill || status=$?
+    # 75 means the download failed. An existing copy is still usable.
+    if ((status == 75)) && [[ -s .agents/skills/blood/SKILL.md && -s .claude/skills/blood/SKILL.md ]]; then
+        echo 'Keeping the existing Blood skill. Retry with mise run agent:sync-skill.' >&2
+    elif ((status != 0)); then
+        exit "$status"
+    fi
 fi
 
 # Poll the template once per day on local setup. Explicit setup:check always checks.

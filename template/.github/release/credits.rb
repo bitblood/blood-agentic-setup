@@ -72,7 +72,7 @@ class ReleaseCredits
 
   def self.replay(paths, message)
     lines = message.lines.select { |line| line.start_with?(PREFIX) }
-    return {} if lines.empty? # No credits, including release PRs prepared before this feature.
+    return {} if lines.empty?
     raise 'Invalid release author snapshot' unless lines.one? && lines.first.bytesize <= MAX_BYTES + PREFIX.size + 1
     snapshot = JSON.parse(lines.first.delete_prefix(PREFIX))
     sources = origins(paths)

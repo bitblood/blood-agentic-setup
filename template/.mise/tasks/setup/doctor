@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-#MISE description="Check the compiler, bundled skill, C toolchain and Git"
+#MISE description="Check Blood, Bandage, the C toolchain, Ruby and Git"
 set -euo pipefail
 source .mise/project.sh
 compiler=${BLOOD_CC:-clang}
-for required in git "$compiler"; do
+for required in git ruby "$compiler"; do
     command -v "$required" >/dev/null || { echo "Missing $required." >&2; exit 1; }
 done
 actual=$(blood --version)
@@ -17,7 +17,8 @@ if [[ ! $clang_info =~ clang[[:space:]]version[[:space:]]([0-9]+) ]] ||
     echo "Expected Clang 16 or newer. Check BLOOD_CC. Found $clang_info." >&2
     exit 1
 fi
-printf '%s\n%s\nSkill: %s/share/skill\n' "$actual" "$clang_info" "$blood_root"
+.mise/tasks/bandage --if-configured --version
+printf '%s\n%s\nCompiler reference: %s/share/skill\n' "$actual" "$clang_info" "$blood_root"
 if ! command -v uvx >/dev/null; then
     echo 'Template checks and updates require uvx (https://docs.astral.sh/uv/).'
 fi

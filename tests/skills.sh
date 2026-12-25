@@ -9,13 +9,21 @@ guide = File.read("AGENTS.md")
 shared = guide.scan(/<!-- BEGIN MANAGED blood-agentic-setup -->(.*?)<!-- END MANAGED blood-agentic-setup -->/m)
 abort "Expected one managed section in AGENTS.md" unless shared.length == 1
 abort "Missing Claude instructions" unless File.readlines("CLAUDE.md", chomp: true).include?("@AGENTS.md")
-expected = shared.first.first.scan(/`(blood(?:-[a-z0-9-]+)?)`/).flatten.uniq.sort
-select_shared = ->(path) { Dir.children(path).grep(/\Ablood(?:-|\z)/).sort }
+expected = shared.first.first.scan(/`(blood|bb-[a-z0-9-]+)`/).flatten.uniq.sort
+abort "Missing official skill in the guide" unless expected.include?("blood")
+# Only generated projects acquire the upstream skill, through mise.
+expected.delete("blood") if ARGV.empty?
+select_shared = ->(path) do
+  names = Dir.children(path).select { |name| File.directory?(File.join(path, name)) }
+  next names.sort if ARGV.empty?
+  # A consumer can keep its own skills, even ones that use a similar prefix.
+  (names & expected).sort
+end
 skills = select_shared.call(".agents/skills")
-abort "Skill index mismatch: #{expected} vs #{skills}" unless skills.include?("blood") && skills == expected
+abort "Skill index mismatch: #{expected} vs #{skills}" unless skills == expected
 abort "Claude skill names do not match" unless select_shared.call(".claude/skills") == skills
 
-docs = ["AGENTS.md", "CLAUDE.md", ".agents/SOURCES.md"]
+docs = ["AGENTS.md", "CLAUDE.md"]
 docs << "../docs/agent-skills.md" if ARGV.empty?
 skills.each do |name|
   dir = ".agents/skills/#{name}"
@@ -56,16 +64,16 @@ if [[ ${BLOOD_SKILL_EXAMPLES:-0} == 1 ]]; then
   [[ -x $compiler && -s $official/SKILL.md ]]
   scratch=$(mktemp -d "${TMPDIR:-/tmp}/blood-skill-tests.XXXXXXXX")
   trap 'rm -rf "$scratch"' EXIT
-  mkdir "$scratch/src"
-  cp "$official/examples/"{hello,memfs,defer,concurrency}.blood "$scratch/src/"
+  # Upstream dev examples may use newer syntax. Exercise the pinned compiler's examples.
+  cp "$official"/examples/{hello,memfs,defer,concurrency}.blood "$scratch/"
   ruby -e 'puts File.read(ARGV[0]).match(/^```blood\n(.*?)^```/m)[1]' \
-    .agents/skills/blood-testing/references/properties.md > "$scratch/src/properties_tests.blood"
+    .agents/skills/bb-testing/references/properties.md > "$scratch/properties_tests.blood"
   (
     cd "$scratch"
     export BLOOD_TOOLCHAIN=local BLOOD_OFFLINE=1
     printf 'Package { name: "examples" }\n' > package.blood
     "$compiler" check
-    "$compiler" map --sig src/hello.blood | grep -F 'greet('
+    "$compiler" map --sig hello.blood | grep -F 'greet('
     "$compiler" show --callers hello.greet | grep -F 'hello.main'
     "$compiler" test
     "$compiler" test -k 'suffix length' --seeds 20:4

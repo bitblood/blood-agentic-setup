@@ -1,5 +1,0 @@
-#!/usr/bin/env bash
-#MISE description="Lint owned Blood sources using the project lexicon"
-set -euo pipefail
-source .mise/project.sh
-exec blood lint {% if workspace %}pkg/{% else %}src/{% endif %} "$@"

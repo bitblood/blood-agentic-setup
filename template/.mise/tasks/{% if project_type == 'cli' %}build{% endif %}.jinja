@@ -8,4 +8,4 @@ if [[ $# -gt 1 || ( $mode != --release && $mode != --dev ) ]]; then
     exit 2
 fi
 mkdir -p dist
-exec blood build '{{ project_name | replace("-", "_") }}.main' "$mode" -o 'dist/{{ project_name }}'
+exec blood build '{{ project_name | replace("-", "_") }}.main' "$mode" -o 'dist/{{ package_name }}'

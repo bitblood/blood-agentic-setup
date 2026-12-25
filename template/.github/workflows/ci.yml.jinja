@@ -33,6 +33,6 @@ jobs:
       pull-requests: read
     uses: {{ workflow('release') }}
     with:
-      binary: "{{ project_name if distribute else '' }}"
+      binary: "{{ package_name if distribute else '' }}"
       library: "{{ project_name | replace('-', '_') if project_type == 'library' else '' }}"
-      package-path: "{{ 'pkg/' ~ project_name if workspace else '' }}"
+      package-path: "{{ member_path }}"

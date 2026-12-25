@@ -2,7 +2,7 @@
 
 # One Git release stream for the generated package, including workspace members.
 module ReleasePackage
-  MANIFEST = "{{ 'pkg/' ~ project_name ~ '/' if workspace else '' }}package.blood"
+  MANIFEST = "{{ member_path ~ '/' if workspace else '' }}package.blood"
   NUMBER = /(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)/
   FIELD = /^([ \t]*version:[ \t]*")(#{NUMBER})("[ \t]*(?:\/\/[^\r\n]*)?\r?)$/
 
@@ -22,10 +22,7 @@ module ReleasePackage
     version
     # Change only the selected package's version, never compiler pins, grants or dependencies.
     contents = File.binread(MANIFEST).sub(FIELD) do
-      # Drop the obsolete automation marker only when the maintainer selects a version.
-      prefix = $1
-      suffix = $3.sub(/[ \t]+\/\/ x-release-please-version(?=\r?\z)/, "")
-      "#{prefix}#{value}#{suffix}"
+      "#{$1}#{value}#{$3}"
     end
     File.binwrite(MANIFEST, contents)
     File.write("version.txt", "#{value}\n")

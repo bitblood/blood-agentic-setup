@@ -4,27 +4,25 @@ _preserve_symlinks: true
 _exclude:
   - .DS_Store
   - _licenses
-  # Copier otherwise unlinks retired template files even when edited locally.
-  - /CONTRIBUTORS.md
-_external_data:
-  previous: .copier-answers.yml
-migrating_release:
-  type: bool
-  when: false
-  default: "{{ _copier_conf.overwrite and not _copier_conf.data and _external_data.previous.get('_commit') == 'v0.1.0' }}"
-_skip_if_exists:
-  # During the one-time migration, keep locally released versions intact.
-  - "{% if migrating_release %}package.blood{% endif %}"
-  - LICENSE
-  - pkg/*/LICENSE
-  - package.lock
-  - src/**
-  - pkg/*/src/**
-  - tests/**
-  # Only the project README is scaffolded once. Keep the changeset guide current.
-  - /README.md
-  - CHANGELOG.md
-  - version.txt
+  # These defaults only belong to the initial copy. Excluding them during
+  # updates also keeps deliberately deleted starter files from coming back.
+  - |
+    {% if _copier_operation == 'update' %}
+    /README.md
+    /CHANGELOG.md
+    /version.txt
+    LICENSE
+    *.blood
+    /package.lock
+    /.mise/blood.sha256
+    /mise.toml
+    /bandage.toml
+    /blood-lint.json
+    /.gitattributes
+    /renovate.json
+    /.github/PULL_REQUEST_TEMPLATE.md
+    /.github/ISSUE_TEMPLATE/
+    {% endif %}
 
 project_name:
   type: str
@@ -33,6 +31,8 @@ project_name:
   validator: >-
     {%- if not (project_name | regex_search('^[a-z][a-z0-9_-]{0,62}\\Z')) -%}
     Use a lowercase ASCII letter followed by up to 62 lowercase letters, digits, hyphens or underscores.
+    {%- elif project_name | regex_search('[-_](?:[-_]|$)') -%}
+    Separate words with a single hyphen or underscore and end with a letter or digit.
     {%- elif project_name | replace('-', '_') in
     ('all', 'as', 'assert', 'blood', 'break', 'catch', 'const', 'continue', 'copy',
     'default', 'defer', 'dyn', 'else', 'ensures', 'enum', 'errdefer', 'extern',
@@ -52,7 +52,22 @@ project_type:
 workspace:
   type: bool
   default: false
-  help: Create a workspace with the starter under pkg/<project_name>
+  help: Create a workspace with a library in pkg/ or a CLI in apps/
+package_name:
+  type: str
+  when: false
+  default: "{{ project_name | replace('_', '-') if project_type == 'cli' else project_name | replace('-', '_') }}"
+  validator: >-
+    {% if 'package_name' in _copier_conf.data %}Use project_name to select the package name.{% endif %}
+member_path:
+  type: str
+  when: false
+  default: >-
+    {%- if workspace -%}
+    {{ ('apps/' if project_type == 'cli' else 'pkg/') ~ package_name }}
+    {%- endif -%}
+  validator: >-
+    {% if 'member_path' in _copier_conf.data %}The member path follows the selected layout.{% endif %}
 project_license:
   type: str
   choices: ["Apache-2.0", ""]

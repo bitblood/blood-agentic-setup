@@ -79,7 +79,7 @@ MOCK
 chmod +x gh
 unset GH_TOKEN GITHUB_TOKEN
 export PATH="$tmp:$PATH" GH_REPO=example/data-tools GITHUB_REPOSITORY=example/data-tools
-export LIBRARY=small_work MEMBER=pkg/small-work COMPILER=0.0.22
+export LIBRARY=small_work MEMBER=pkg/small_work COMPILER=0.0.22
 if GITHUB_SHA=other BIN='' bash -eo pipefail publish; then exit 1; fi
 if EXISTING=1 BIN='' bash -eo pipefail publish; then exit 1; fi
 test ! -e published

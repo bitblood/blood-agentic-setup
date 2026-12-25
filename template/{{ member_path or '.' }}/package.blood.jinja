@@ -1,0 +1,8 @@
+Package {
+    name: "{{ package_name }}"
+    version: "0.1.0"
+{% if not workspace %}    toolchain: "0.0.22"
+{% endif %}{% if project_type == "cli" %}    entry: "{{ project_name | replace('-', '_') }}.main"
+    caps: [.Env, .Stdio]
+{% else %}    caps: []
+{% endif %}}

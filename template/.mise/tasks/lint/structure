@@ -1,0 +1,227 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+#MISE description="Check Blood layout, test sidecars and size limits"
+
+# Run from the project root. Only inspect the checkout, never the Blood store.
+require 'find'
+require 'strscan'
+
+# Blood sources are UTF-8, even when a minimal container sets no locale.
+Encoding.default_external = Encoding::UTF_8
+
+class Structure
+  SNAKE = /\A[a-z][a-z0-9]*(?:_[a-z0-9]+)*\z/
+  KEBAB = /\A[a-z][a-z0-9]*(?:-[a-z0-9]+)*\z/
+  SKIP = %w[build dist generated vendor vendored deps node_modules third_party third-party].freeze
+  MANIFESTS = %w[package.blood workspace.blood].freeze
+  COMMENT_OR_STRING = %r{//[^\n]*|"(?:\\.|[^"\\])*"}
+  # Comments, raw strings and character literals are opaque. Quoted strings
+  # can contain interpolated expressions with their own quotes and braces.
+  SOURCE_TOKEN = %r{//[^\n]*|\br([#]*)".*?"\1|'(?:\\.|[^'\\\n])*'|"""|"|[{}]}m
+  STRING_TOKENS = { '"' => /\\.|"|\$\{/m, '"""' => /\\.|"""|\$\{/m }.freeze
+
+  def initialize
+    @errors = 0
+    @warnings = 0
+    @sources = {}
+    @packages = {}
+    @directories = {}
+    @sizes = Hash.new(0)
+    @workspace = File.file?('workspace.blood')
+  end
+
+  def check
+    Find.find('.', ignore_error: false) do |path|
+      next if path == '.'
+      name = File.basename(path)
+      Find.prune if name.start_with?('.') || File.symlink?(path)
+      if File.directory?(path)
+        # A first-level workspace member can itself be named "build" or "dist".
+        Find.prune if SKIP.include?(name) && !(@workspace && %w[./pkg ./apps].include?(File.dirname(path)))
+        next
+      end
+      next unless File.file?(path)
+
+      path = path.delete_prefix('./')
+      if name.downcase.end_with?('.blood')
+        inspect_file(path, name)
+      elsif path.start_with?('docs/') && name.end_with?('.md') && name != 'README.md'
+        error(path, 'use kebab-case for documentation') unless KEBAB.match?(name.delete_suffix('.md'))
+      end
+    end
+
+    @packages.each { |dir, manifest| check_package(dir, manifest) }
+    @sources.each { |path, namespace| check_source(path, namespace) }
+    @sizes.each do |dir, count|
+      limit(dir, count, 'non-test Blood files', max: 60, warn_above: 40)
+    end
+    puts "Structure: #{@errors} errors, #{@warnings} warnings."
+    @errors.zero?
+  end
+
+  private
+
+  def error(path, message)
+    @errors += 1
+    warn "#{path}: error: #{message}"
+  end
+
+  def advisory(path, message)
+    @warnings += 1
+    warn "#{path}: warning: #{message}"
+  end
+
+  def limit(path, actual, unit, max:, warn_above: nil)
+    if actual > max
+      error(path, "#{actual} #{unit} (maximum #{max}). Split by responsibility.")
+    elsif warn_above && actual > warn_above
+      advisory(path, "#{actual} #{unit} (review above #{warn_above}, maximum #{max}).")
+    end
+  end
+
+  def inspect_file(path, name)
+    text = File.read(path)
+    return error(path, 'use UTF-8 encoding') unless text.valid_encoding?
+    return if text.match?(/\A\s*\/\/\s*(?:@generated\b|Code generated\b.*DO NOT EDIT\b)/i)
+
+    limit(path, text.each_line.count, 'lines', max: 1_500)
+    if MANIFESTS.include?(name)
+      @packages[File.dirname(path)] = text if name == 'package.blood'
+      return
+    end
+
+    stem = name.delete_suffix('.blood')
+    error(path, 'use snake_case.blood') unless SNAKE.match?(stem) && name.end_with?('.blood')
+    code = mask_literals(text)
+    check_functions(path, code)
+    @sources[path] = code[/^\s*namespace\s+([\w.]+)/, 1]
+    return if name.end_with?('_tests.blood')
+
+    if code.match?(/\btest\s*""/) || stem.match?(/(?:\A|_)(?:test|tests|spec)\z/)
+      error(path, 'put tests in a sibling <source>_tests.blood file')
+    end
+    @sizes[File.dirname(path)] += 1
+  end
+
+  # Keep the quotes for test declarations and the newlines for line counts.
+  def mask_literals(text)
+    scanner = StringScanner.new(text)
+    code = +''
+    closers = []
+    while (chunk = scanner.scan_until(STRING_TOKENS.fetch(closers.last, SOURCE_TOKEN)))
+      token = scanner.matched
+      if closers.empty?
+        code << chunk.delete_suffix(token)
+        if token == '{' || token == '}'
+          code << token
+          next
+        end
+        code << '""' unless token.start_with?('//')
+        chunk = token
+      end
+      code << "\n" * chunk.count("\n")
+      if token == closers.last
+        closers.pop
+      elsif STRING_TOKENS.key?(token)
+        closers << token
+      elsif token == '{' || token == '${'
+        closers << '}'
+      end
+    end
+    code << scanner.rest
+  end
+
+  def check_functions(path, code)
+    line = 1
+    depth = 0
+    name = start = body = nil
+    # Signatures can include braced effects, captures and postconditions.
+    code.scan(/\bfn\s+[\w.]+|\b(?:needs|fails|from|ensures)\s*\{|[{};\n]/) do |token|
+      if depth.zero? && token.start_with?('fn')
+        name = token.split.last
+        start = line
+      elsif name && token.end_with?('{')
+        body = token == '{' if depth.zero?
+        depth += 1
+      elsif name && token == '}' && depth.positive?
+        depth -= 1
+        if depth.zero? && body
+          limit("#{path}:#{start}", line - start + 1, "lines in #{name}", max: 150)
+          name = nil
+        end
+      elsif depth.zero? && (token == ';' || token == '}')
+        name = nil # Bodyless service or trait declaration.
+      end
+      line += token.count("\n")
+    end
+  end
+
+  def check_package(dir, manifest)
+    path = File.join(dir, 'package.blood')
+
+    # Inspect only the outer record. A dependency can have its own name and source.
+    depth = 0
+    fields = {}
+    manifest.scan(/#{COMMENT_OR_STRING}|[{}]|\b(?:name|entry)\s*:\s*"[^"]*"/) do |token|
+      case token
+      when '{' then depth += 1
+      when '}' then depth -= 1
+      when /\A(name|entry)\s*:\s*"([^"]*)"/
+        fields[$1] = $2 if depth == 1
+      end
+    end
+    name = fields['name']
+    app = fields.key?('entry')
+    if @workspace
+      if app
+        error(path, 'place an application under apps/<kebab-case-name>') unless
+          dir == "apps/#{name}" && KEBAB.match?(name)
+      else
+        parts = dir.split('/')
+        error(path, 'place a library under pkg/<snake_case_name> matching its package name') unless
+          parts.shift == 'pkg' && parts.any? && parts.all? { |part| SNAKE.match?(part) } && name == parts.join('.')
+      end
+    elsif dir != '.'
+      error(path, 'use a root workspace.blood to group multiple packages')
+    elsif !(app ? KEBAB : SNAKE).match?(name)
+      error(path, app ? 'use kebab-case for the CLI name' : 'use snake_case for the library name')
+    end
+  end
+
+  def check_directory(dir, source)
+    return if @directories[dir] || @packages.key?(dir)
+
+    @directories[dir] = true
+    if dir == '.'
+      error(source, 'place Blood sources beside a package.blood or in its subfolders')
+      return
+    end
+    name = File.basename(dir)
+    error(dir, 'use snake_case for source directories') unless SNAKE.match?(name)
+    if %w[util utils helpers misc common].include?(name)
+      advisory(dir, 'name this directory after its responsibility')
+    end
+    check_directory(File.dirname(dir), source)
+  end
+
+  def check_source(path, namespace)
+    dir = File.dirname(path)
+    check_directory(dir, path)
+    if path.end_with?('_tests.blood')
+      source = path.sub(/_tests\.blood\z/, '.blood')
+      if @sources.key?(source)
+        error(path, "match the namespace in #{source}") unless namespace == @sources[source]
+      elsif !File.basename(path).match?(/(?:\A|_)integration_tests\.blood\z/)
+        error(path, "expected #{source} beside this test. Use <behavior>_integration_tests.blood for cross-component tests.")
+      end
+    else
+      sidecar = path.sub(/\.blood\z/, '_tests.blood')
+      advisory(path, "missing sidecar #{sidecar}") unless @sources.key?(sidecar)
+      if dir != '.' && File.basename(dir) == File.basename(path, '.blood')
+        advisory(path, 'avoid repeating the directory name in the filename')
+      end
+    end
+  end
+end
+
+exit(Structure.new.check)

@@ -63,6 +63,7 @@ jobs:
       compiler: ${{ steps.check.outputs.compiler }}
     env:
       BLOOD_DAEMON: "0"
+      BLOOD_SKILL_SYNC: "0"
       SETUP_CHECK: "0"
       TAG: ${{ needs.candidate.outputs.tag }}
       SHA: ${{ needs.candidate.outputs.sha }}

@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+#MISE description="Fetch the official Blood skill from anomalyco/blood dev, or compare it with --check"
+set -euo pipefail
+
+if (( $# > 1 )) || [[ $# == 1 && $1 != --check ]]; then
+    echo 'Usage: mise run agent:sync-skill [-- --check]' >&2
+    exit 2
+fi
+cd "$(dirname "$0")/../../.."
+if [[ ! -f package.blood && ! -f workspace.blood ]]; then
+    echo 'Run this task inside a generated Blood project.' >&2
+    exit 1
+fi
+if [[ ${BLOOD_OFFLINE:-0} == 1 ]]; then
+    echo 'Checking the Blood dev branch requires an online run.' >&2
+    exit 1
+fi
+
+canonical=.agents/skills/blood
+claude=.claude/skills/blood
+for path in .agents .agents/skills "$canonical" .claude .claude/skills "$claude"; do
+    if [[ -L $path || ( -e $path && ! -d $path ) ]]; then
+        echo "Expected a regular directory at $path." >&2
+        exit 1
+    fi
+done
+
+# Stage on the same filesystem. Only the two Blood directories are replaced.
+stage=$(mktemp -d .blood-skill.XXXXXXXX)
+cleanup() {
+    if [[ -d $stage/old-blood && ! -e $canonical ]]; then mv "$stage/old-blood" "$canonical"; fi
+    if [[ -d $stage/old-claude && ! -e $claude ]]; then mv "$stage/old-claude" "$claude"; fi
+    rm -rf "$stage"
+}
+trap cleanup EXIT
+
+# Check out one revision of the entire subtree, including nested examples.
+repo=$stage/source
+unreachable() {
+    echo 'Could not download the Blood skill from GitHub.' >&2
+    exit 75 # Setup can continue with an existing copy.
+}
+git clone --quiet --depth 1 --single-branch --no-tags --branch dev --filter=blob:none \
+    --no-checkout https://github.com/anomalyco/blood.git "$repo" || unreachable
+git -C "$repo" sparse-checkout set --no-cone '/skills/blood/'
+git -C "$repo" -c core.autocrlf=false checkout --quiet || unreachable
+revision=$(git -C "$repo" rev-parse HEAD)
+skill=$repo/skills/blood
+if [[ ! -s $skill/SKILL.md || ! -d $skill/examples || ! -d $skill/references ||
+      -n $(find "$skill" ! -type d ! -type f -print) ]]; then
+    echo "Invalid skills/blood tree at $revision." >&2
+    exit 1
+fi
+mkdir "$stage/claude"
+awk 'NR == 1 && $0 != "---" { exit 1 }
+     /^---$/ { n++ }
+     /^name: blood$/ { name=1 }
+     /^description: / { desc=1 }
+     { print }
+     n == 2 { exit }
+     END { if (n != 2 || !name || !desc) exit 1 }' \
+    "$skill/SKILL.md" > "$stage/claude/SKILL.md" || {
+    echo 'Invalid Blood skill metadata.' >&2
+    exit 1
+}
+cat >> "$stage/claude/SKILL.md" <<'MARKDOWN'
+
+Read and follow [the canonical blood skill](../../../.agents/skills/blood/SKILL.md) at `.agents/skills/blood/SKILL.md` from the repository root. Resolve its references from that directory.
+MARKDOWN
+
+for dir in "$canonical" "$claude"; do
+    if [[ -d $dir && -n $(find "$dir" ! -type d ! -type f -print) ]]; then
+        echo "Refusing to replace non-regular files in $dir." >&2
+        exit 1
+    fi
+done
+if [[ -d $canonical && -d $claude ]] && diff -qr "$canonical" "$skill" >/dev/null &&
+    diff -qr "$claude" "$stage/claude" >/dev/null; then
+    echo "Blood skill matches anomalyco/blood dev at $revision."
+    exit 0
+fi
+if [[ ${1:-} == --check ]]; then
+    echo "The project skill or Claude entry differs from anomalyco/blood dev at $revision." >&2
+    exit 1
+fi
+# Remember what was installed, so a copy nobody has edited can be refreshed
+# before its first commit.
+fingerprint() {
+    local files
+    files=$(find "$canonical" "$claude" -type f | LC_ALL=C sort)
+    { printf '%s\n' "$files"; git hash-object --no-filters --stdin-paths <<<"$files"; } | git hash-object --stdin
+}
+installed=$(git rev-parse --git-path blood-skill-installed)
+changes=$(git status --porcelain --ignored --untracked-files=all -- "$canonical" "$claude")
+if [[ -n $changes ]] &&
+    [[ ! -f $installed || ! -d $canonical || ! -d $claude || $(cat "$installed") != "$(fingerprint)" ]]; then
+    echo 'Commit or stash local changes to the Blood skill before refreshing it.' >&2
+    exit 1
+fi
+mkdir -p .agents/skills .claude/skills
+if [[ -d $canonical ]]; then mv "$canonical" "$stage/old-blood"; fi
+if [[ -d $claude ]]; then mv "$claude" "$stage/old-claude"; fi
+mv "$skill" "$canonical"
+mv "$stage/claude" "$claude"
+fingerprint >"$installed"
+echo "Installed the Blood skill from anomalyco/blood dev at $revision. Review both skill paths."

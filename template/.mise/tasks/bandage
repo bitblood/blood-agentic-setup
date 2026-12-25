@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+#MISE description="Analyze Blood code, or pass -- audit --base REF to check a change"
+set -euo pipefail
+# Respect the project tool selection. Never install an unpinned global release.
+if ! grep -Eq "^[[:space:]]*(\\[tools\\.)?[\"']github:anveld-dev/bandage[\"'](\\]|[[:space:]]*=)" mise.toml; then
+    if [[ ${1:-} == --if-configured ]]; then
+        # Setup calls the version check immediately after the install check.
+        if [[ ${2:-} != --ensure-installed ]]; then
+            echo 'Skipping Bandage. No project pin in mise.toml.'
+        fi
+        exit 0
+    fi
+    echo 'Configure github:anveld-dev/bandage in the project mise.toml first.' >&2
+    exit 1
+fi
+if [[ ${1:-} == --if-configured ]]; then shift; fi
+if [[ ${1:-} == --ensure-installed ]]; then
+    # CI can skip automatic mise installation.
+    mise where github:anveld-dev/bandage >/dev/null 2>&1 || mise install github:anveld-dev/bandage
+    exit 0
+fi
+tool=$(mise where github:anveld-dev/bandage) || {
+    echo 'Run mise run setup to install the configured Bandage release.' >&2
+    exit 1
+}
+exec "$tool/bandage" "$@"

@@ -14,7 +14,8 @@ case "$1 $2" in
     [[ $(arg -f "${@:3}") == tag_name=* ]]
     echo "$all" >"$GH/notes-call"
     printf '%s\n' '* Add export by @ana in https://github.com/team/app/pull/1' \
-        '* Release v0.1.0 by @github-actions[bot] in https://github.com/team/app/pull/2' ;;
+        '* Release v0.1.0 by @github-actions[bot] in https://github.com/team/app/pull/2' '' '## New Contributors' \
+        '* @github-actions[bot] made their first contribution' '' '**Full Changelog**: link' ;;
 'api repos/team/app/pulls?'*) jq -r "$(arg --jq "$@")" "$GH/open" ;;
 'api repos/team/app/commits/'*) jq -r "$(arg --jq "$@")" "$GH/merged" ;;
 'api repos/team/app/statuses/'*) echo "${2##*/} $(printf '%s\n' "$@" | sed -n 's/^state=//p') $(printf '%s\n' "$@" | grep '^context=')" >>"$GH/statuses" ;;
@@ -65,7 +66,8 @@ for layout in false true; do
 
     pr; title 'Release: choose a version'; grep -qx create "$GH/action"
     grep -q '@ana' "$GH/body" || fail 'author missing'
-    if grep -q '@github-actions' "$GH/body"; then fail 'release PR listed in notes'; fi
+    if grep -qE '@github-actions|New Contributors' "$GH/body"; then fail 'bot listed in notes'; fi
+    grep -q 'Full Changelog' "$GH/body" || fail 'changelog link missing'
     gate pending
     pr release:patch release:major; title 'Release: choose a version'; gate pending
     pr release:minor bug; title 'Release v0.1.0'; gate success

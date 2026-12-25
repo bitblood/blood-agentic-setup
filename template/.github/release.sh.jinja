@@ -18,10 +18,11 @@ next_version() {
     esac
 }
 
-# GitHub lists the merged PRs and their authors. Leave out the release PRs.
+# GitHub lists the merged PRs and their authors. Leave out the release PRs
+# and the first-time list, which would name the bot.
 notes() { # TAG COMMIT
     gh api "repos/$repo/releases/generate-notes" -f tag_name="$1" -f target_commitish="$2" \
-        ${last:+-f previous_tag_name="$last"} --jq .body | sed '/ by @github-actions/d'
+        ${last:+-f previous_tag_name="$last"} --jq .body | sed -e '/ by @github-actions/d' -e '/^## New Contributors/,/^$/d'
 }
 
 # Report the `gate` check, which branch rules require before a merge.

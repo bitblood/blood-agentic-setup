@@ -79,7 +79,16 @@ test "tagged libraries" {
 }
 B
 mise run test -k 'tagged libraries' -x 2>&1 | grep -q 'passed=1 failed=0' || fail 'tagged libraries'
-echo 'ok: tagged libraries install'
+(
+    # A new computer or a CI machine starts with an empty cache.
+    export BLOOD_CACHE_DIR="$tmp/fresh"
+    if mise run check >/dev/null 2>&1; then fail 'the check works without fetching: drop blood pkg fetch'; fi
+    mise run setup >"$tmp/log" 2>&1 && mise run check >>"$tmp/log" 2>&1 || { cat "$tmp/log"; fail 'dependencies on a new computer'; }
+)
+for workflow in ci release; do
+    grep -A1 'blood pkg fetch' ".github/workflows/$workflow.yml" | grep -q 'mise run gate' || fail "$workflow does not fetch"
+done
+echo 'ok: tagged libraries install, also with an empty cache'
 
 # Cleaning removes only this project's cache, or those of deleted projects.
 cd "$tmp/lib"

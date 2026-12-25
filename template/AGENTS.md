@@ -2,7 +2,7 @@
 
 ## Start
 
-Run `mise run setup` once. It downloads the official Blood skill and installs a pre-commit hook with the fast checks. If `blood` is not on your PATH, use `mise exec -- blood`.
+Run `mise run setup` once. It downloads the dependencies and the official Blood skill, and installs a pre-commit hook with the fast checks. If `blood` is not on your PATH, use `mise exec -- blood`.
 
 | Command | Use |
 | --- | --- |

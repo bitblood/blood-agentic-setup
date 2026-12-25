@@ -22,9 +22,10 @@ description = "Fast checks before each commit. The gate does more"
 run = [{ task = "check" }, { task = "lint" }, { task = "bandage" }]
 
 [tasks.setup]
-description = "Install the pre-commit hook and the latest official Blood skill"
+description = "Download dependencies and the latest official Blood skill, and install the pre-commit hook"
 run = '''
 set -eu
+blood pkg fetch
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 git clone -q --depth 1 --filter=blob:none --sparse -b dev https://github.com/anomalyco/blood.git "$tmp/blood"

@@ -196,7 +196,7 @@ Then:
 | `.github/workflows/release.yml`, `.github/release.sh` | The release PR |
 | `install.sh` | Installs your CLI. Only with `release_cli` |
 
-`mise run setup` downloads the [official Blood skill](https://github.com/anomalyco/blood/tree/dev/skills/blood) from its `dev` branch. Run it again for the newest version. It also installs a pre-commit hook, unless the project already has one.
+`mise run setup` downloads your dependencies and the [official Blood skill](https://github.com/anomalyco/blood/tree/dev/skills/blood) from its `dev` branch. Run it again for the newest version. It also installs a pre-commit hook, unless the project already has one.
 
 ## What is enforced
 

@@ -71,7 +71,7 @@ Without that branch rule, merging without a label publishes nothing. Branches mu
 
 ## Update a project
 
-Commit your work, then run `uvx copier update --defaults` in the project. It updates the skills, workflows, `AGENTS.md` and `.gitignore` and keeps your additions to them. If you both changed the same lines, Git shows a conflict.
+Commit your work, then run `uvx copier update --defaults` in the project. It fetches the latest version of this template's `trunk`. It updates the skills, workflows, `AGENTS.md` and `.gitignore` and keeps your additions to them. If you both changed the same lines, Git shows a conflict.
 
 Updates never touch code, README, license, manifests, `mise.toml`, `bandage.toml` or `blood-lint.json`. Change tool versions yourself in `mise.toml`.
 

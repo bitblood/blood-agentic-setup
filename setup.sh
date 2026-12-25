@@ -4,7 +4,7 @@ set -euo pipefail
 
 usage() {
     cat <<'HELP'
-Usage: bash setup.sh DESTINATION [--data KEY=VALUE]... [--vcs-ref TAG]
+Usage: bash setup.sh DESTINATION [--data KEY=VALUE]... [--vcs-ref REF]
 Example: bash setup.sh my-lib --data project_type=library --data workspace=true
 
 DESTINATION must be new. It supplies the default package name.
@@ -50,22 +50,8 @@ done
 
 command -v git >/dev/null || { echo "Install Git first." >&2; exit 1; }
 command -v uvx >/dev/null || { echo "Install uv (including uvx) from https://docs.astral.sh/uv/ and retry." >&2; exit 1; }
-# Without a tag, Copier can include uncommitted edits using a temporary SHA
-# that later clones cannot resolve. Use immutable release tags for local Git.
-if [[ -e $source_repo/.git ]]; then
-    if [[ -z $revision ]]; then
-        revision=$(git -C "$source_repo" tag --sort=-v:refname |
-            awk '/^v?[0-9]+\.[0-9]+\.[0-9]+$/ && !found { print; found=1 }')
-    fi
-    if [[ ! $revision =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
-       ! git -C "$source_repo" rev-parse --quiet --verify "refs/tags/$revision^{commit}" >/dev/null; then
-        echo 'Choose a stable Git tag such as v0.1.0. Fetch tags or tag a reviewed template commit first.' >&2
-        exit 1
-    fi
-elif [[ -d $source_repo ]]; then
-    echo 'Unversioned template preview. Use a tagged Git checkout for updates.' >&2
-fi
-if [[ -n $revision ]]; then options+=(--vcs-ref "$revision"); fi
+# The latest commit on the default branch, unless --vcs-ref selects another.
+options+=(--vcs-ref "${revision:-HEAD}")
 uvx --from copier==9.19.2 copier copy --defaults --quiet ${options[@]+"${options[@]}"} "$source_repo" "$destination"
 git init -q -b trunk "$destination"
 printf 'Created %s. Review the files, then run:\n' "$destination"

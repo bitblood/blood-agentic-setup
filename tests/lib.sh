@@ -19,4 +19,3 @@ mkdir "$tmp/template"
 cp -R "$root/copier.yml" "$root/template" "$tmp/template/"
 git -C "$tmp/template" init -q -b trunk
 commit "$tmp/template" template
-git -C "$tmp/template" tag v0.1.0

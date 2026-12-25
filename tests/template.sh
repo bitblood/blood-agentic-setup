@@ -82,7 +82,7 @@ cd "$tmp/template"
 echo '# changed' >>template/mise.toml.jinja
 sed -i.bak 's/^## Start$/## Start here/' template/AGENTS.md && rm template/AGENTS.md.bak
 echo '/new-ignore/' | cat - template/.gitignore >x && mv x template/.gitignore
-commit . update && git tag v0.2.0
+commit . update
 cd "$tmp/cli-ws"
 uvx --from copier==9.19.2 copier update --defaults --quiet
 cmp mise.toml "$tmp/mise.before" || fail 'update changed mise.toml'

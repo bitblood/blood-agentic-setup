@@ -14,10 +14,10 @@ build = "blood build {{ project_name | replace('-', '_') }}.main -o dist/{{ pack
 {% endif %}
 [tasks.gate]
 description = "Everything that must pass before a change is done. CI runs this too"
-run = [{ task = "check" }, { task = "lint" }, { task = "bandage" }, { task = "test" }]
+run = [{ task = "check" }, { task = "lint" }, { task = "bandage" }, { task = "test" }{% if project_type == 'cli' %}, { task = "build" }{% endif %}]
 
 [tasks.pre-commit]
-description = "Fast checks before each commit. The gate also runs the tests"
+description = "Fast checks before each commit. The gate does more"
 run = [{ task = "check" }, { task = "lint" }, { task = "bandage" }]
 
 [tasks.setup]

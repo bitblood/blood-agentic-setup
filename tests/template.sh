@@ -22,10 +22,9 @@ done
 
 for name in cli cli-ws; do
     cd "$tmp/$name"
-    mise run build >"$tmp/$name.log" 2>&1 || { cat "$tmp/$name.log"; fail "$name build"; }
     test "$("dist/$name" Ada)" = 'Hello, Ada!' || fail "$name binary"
 done
-echo 'ok: binaries run'
+echo 'ok: the gate builds working binaries'
 
 # Bad code fails the checks, and the hook from setup stops the commit.
 cd "$tmp/cli"

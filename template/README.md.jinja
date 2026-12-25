@@ -21,9 +21,9 @@ You need [mise](https://mise.jdx.dev/) and Clang 16+. mise installs the rest.
 ```sh
 mise trust
 mise run setup   # install the pre-commit hook and the official Blood skill
-mise run gate    # check, lint, Bandage and tests
+mise run gate    # check, lint, Bandage, tests{% if project_type == 'cli' %} and build{% endif %}
 {% if project_type == 'cli' -%}
-mise run build && dist/{{ package_name }} Ada
+dist/{{ package_name }} Ada
 {% endif -%}
 ```
 

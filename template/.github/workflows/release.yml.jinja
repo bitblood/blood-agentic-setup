@@ -37,7 +37,7 @@ jobs:
     strategy:
       matrix:
 {%- endraw %}
-        os: [ubuntu-24.04{% if project_type == 'cli' %}, macos-15{% endif %}]
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
 {%- raw %}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25

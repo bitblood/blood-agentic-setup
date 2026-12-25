@@ -31,7 +31,7 @@ Add options after the name, for example `--data project_type=library --data work
 | `AGENTS.md`, `CLAUDE.md` | Rules for coding agents |
 | `.agents/skills/` | Plan, implement, debug and review. `.claude/skills/` points to them |
 | `bandage.toml`, `blood-lint.json` | Limits and lint rules |
-| `.github/workflows/ci.yml` | Runs `mise run gate` on every PR |
+| `.github/workflows/ci.yml` | Runs `mise run gate` on every PR and merge, on Linux amd64 and arm64 |
 | `.github/workflows/release.yml`, `.github/release.sh` | The release PR |
 
 `mise run setup` downloads the [official Blood skill](https://github.com/anomalyco/blood/tree/dev/skills/blood) from its `dev` branch. Run it again for the newest version. It also installs a pre-commit hook, unless the project already has one.
@@ -44,6 +44,7 @@ Add options after the name, for example `--data project_type=library --data work
 | `blood lint .`: warnings and errors. Its "advice" is printed but passes | Yes | Yes |
 | Bandage: unused code, unused dependencies, cycles, complexity over 50 | Yes | Yes |
 | Tests | No | Yes |
+| `blood build`, for CLIs | No | Yes |
 
 Blood has no formatter yet, and nothing checks `snake_case`. The limits of 150 lines per function and 1,500 per file are written rules in `AGENTS.md`. Change what runs before a commit in the `pre-commit` task in `mise.toml`.
 
@@ -64,7 +65,7 @@ Longer scripts can go in `.mise/tasks/`. Template updates touch neither. To add 
 2. In the branch rules for your default branch, require a pull request and the `gate` check. The release PR then can't be merged without a label or while its version is being updated.
 3. After each merge, the release PR lists the merged PRs and their authors since the last version. Work pushed without a PR is not listed.
 4. A maintainer adds one label: `release:patch`, `release:minor` or `release:major`. The PR title shows the new version. New merges keep the label.
-5. Merge once `gate` is green. The gate runs again and the version is tagged and published. CLIs include Linux x86-64 and Apple Silicon macOS builds.
+5. Merge once `gate` is green. The gate runs again and the version is tagged and published. CLIs include Linux builds for amd64 and arm64.
 
 Without that branch rule, merging without a label publishes nothing. Branches must be named `main`, `master` or `trunk`.
 

@@ -24,6 +24,12 @@ notes() { # TAG COMMIT
         ${last:+-f previous_tag_name="$last"} --jq .body | sed '/ by @github-actions/d'
 }
 
+# Report the `gate` check, which branch rules require before a merge.
+# The bot's commits do not start CI. Publishing runs the real gate again.
+status() { # COMMIT STATE DESCRIPTION
+    gh api "repos/$repo/statuses/$1" --silent -f context=gate -f state="$2" -f description="$3"
+}
+
 case ${1:-} in
 pr)
     if [[ -n $last && $(git rev-list --count "$last..HEAD") == 0 ]]; then
@@ -34,6 +40,7 @@ pr)
         gh label create "release:$bump" --force --description "Release a $bump version"
     done
     open=$(gh api "repos/$repo/pulls?state=open&base=$BASE&head=${repo%%/*}:$branch" --jq '.[0] // empty')
+    [[ -z $open ]] || status "$(jq -r .head.sha <<<"$open")" pending 'Updating the release PR'
     label=$(jq -r '[.labels[].name | select(startswith("release:"))] | join(" ")' <<<"$open")
     version=$(next_version "$label")
     if [[ -n $version ]]; then
@@ -53,6 +60,11 @@ pr)
         gh pr edit "$(jq .number <<<"$open")" --title "$title" --body "$body"
     else
         gh pr create --head "$branch" --base "$BASE" --title "$title" --body "$body"
+    fi
+    if [[ -n $version ]]; then
+        status "$(git rev-parse HEAD)" success "v$version is ready. The gate runs again before publishing"
+    else
+        status "$(git rev-parse HEAD)" pending 'Add one release label'
     fi
     ;;
 version)

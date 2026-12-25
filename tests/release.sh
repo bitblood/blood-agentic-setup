@@ -17,6 +17,7 @@ case "$1 $2" in
         '* Release v0.1.0 by @github-actions[bot] in https://github.com/team/app/pull/2' ;;
 'api repos/team/app/pulls?'*) jq -r "$(arg --jq "$@")" "$GH/open" ;;
 'api repos/team/app/commits/'*) jq -r "$(arg --jq "$@")" "$GH/merged" ;;
+'api repos/team/app/statuses/'*) echo "${2##*/} $(printf '%s\n' "$@" | sed -n 's/^state=//p') $(printf '%s\n' "$@" | grep '^context=')" >>"$GH/statuses" ;;
 'label create') echo "$3" >>"$GH/labels" ;;
 'pr create' | 'pr edit') echo "$2" >"$GH/action"; arg --title "$@" >"$GH/title"; arg --body "$@" >"$GH/body" ;;
 'release create') cat >"$GH/published"; echo "$all" >"$GH/release" ;;
@@ -29,11 +30,13 @@ printf '#!/bin/sh\n' >"$tmp/bin/sleep"; chmod +x "$tmp/bin/sleep"
 pr() { # LABELS: refresh the release PR as the workflow does
     local json
     json=$(jq -nc '$ARGS.positional | map({name: .})' --args "$@")
-    [[ $first == yes ]] && echo '[]' >"$GH/open" || echo "[{\"number\":2,\"labels\":$json}]" >"$GH/open"
+    [[ $first == yes ]] && echo '[]' >"$GH/open" || echo "[{\"number\":2,\"head\":{\"sha\":\"old\"},\"labels\":$json}]" >"$GH/open"
     first=no
     git switch -q trunk
     git switch -q --detach
+    : >"$GH/statuses"
     bash .github/release.sh pr >/dev/null
+    sha=$(git rev-parse HEAD)
     git switch -q trunk
 }
 merge() { # LABELS: merge the release PR
@@ -45,6 +48,7 @@ merge() { # LABELS: merge the release PR
         labels: ($ARGS.positional | map({name: .}))}]' --args "$@" >"$GH/merged"
     : >"$GITHUB_OUTPUT"
 }
+gate() { test "$(tail -1 "$GH/statuses")" = "$sha $1 context=gate" || fail "gate is not $1"; }
 title() { test "$(cat "$GH/title")" = "$1" || fail "title is '$(cat "$GH/title")', expected '$1'"; }
 
 for layout in false true; do
@@ -59,8 +63,11 @@ for layout in false true; do
     pr; title 'Release: choose a version'; grep -qx create "$GH/action"
     grep -q '@ana' "$GH/body" || fail 'author missing'
     if grep -q '@github-actions' "$GH/body"; then fail 'release PR listed in notes'; fi
-    pr release:patch release:major; title 'Release: choose a version'
-    pr release:minor bug; title 'Release v0.1.0'; grep -qx edit "$GH/action"
+    gate pending
+    pr release:patch release:major; title 'Release: choose a version'; gate pending
+    pr release:minor bug; title 'Release v0.1.0'; gate success
+    grep -qx 'old pending context=gate' "$GH/statuses" || fail 'old commit still mergeable'
+    grep -qx edit "$GH/action"
 
     # A merge before the refresh, or without a label, must not publish.
     merge release:major

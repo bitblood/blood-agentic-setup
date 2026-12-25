@@ -50,11 +50,12 @@ Longer scripts can go in `.mise/tasks/`. Template updates touch neither. To add 
 ## Releases
 
 1. Allow GitHub Actions to create pull requests and set the repository variable `ENABLE_RELEASES` to `true`.
-2. After each merge, the release PR lists the merged PRs and their authors since the last version. Work pushed without a PR is not listed.
-3. A maintainer adds one label: `release:patch`, `release:minor` or `release:major`. The PR title shows the new version. New merges keep the label.
-4. Wait for the title to change, then merge. The gate runs again and the version is tagged and published. CLIs include Linux x86-64 and Apple Silicon macOS builds.
+2. In the branch rules for your default branch, require a pull request and the `gate` check. The release PR then can't be merged without a label or while its version is being updated.
+3. After each merge, the release PR lists the merged PRs and their authors since the last version. Work pushed without a PR is not listed.
+4. A maintainer adds one label: `release:patch`, `release:minor` or `release:major`. The PR title shows the new version. New merges keep the label.
+5. Merge once `gate` is green. The gate runs again and the version is tagged and published. CLIs include Linux x86-64 and Apple Silicon macOS builds.
 
-Merging without a label publishes nothing. Branches must be named `main`, `master` or `trunk`. If your branch rules require CI, GitHub may ask you to approve the run on the release PR.
+Without that branch rule, merging without a label publishes nothing. Branches must be named `main`, `master` or `trunk`.
 
 ## Update a project
 

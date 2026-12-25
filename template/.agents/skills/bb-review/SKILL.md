@@ -1,27 +1,20 @@
 ---
 name: bb-review
-description: Review a Blood worktree, branch or pull request against a request and project rules. Also use to draft a PR description from a verified diff.
+description: Review local changes, a branch or a pull request, or write a PR description. Use before handing back any change.
 ---
 
-# Review a specific change
+# Review a change
 
-Establish the scope before judging the code. Read the request, relevant project instructions and actual diff. Resolve any supplied base. If the range is empty or the base is unavailable, say what you checked.
+Read the request, then the whole diff: `git diff HEAD` plus untracked files for local work, `git diff BASE...HEAD` for a branch. If someone else can review, let an agent that did not write the code do it.
 
-- For local work, use `git status --short` and `git diff HEAD`. Read relevant untracked files separately. Before the first commit inspect the staged, unstaged and untracked files directly.
-- For a branch or PR, identify the target and head commits and use `git diff BASE...HEAD` for the change since their merge base. Keep unrelated local edits out. For an explicit comparison of two snapshots use `git diff OLD NEW`.
+1. **Does it do what was asked?** Follow one success and one failure through a real caller. Look for missing behavior and unrequested changes.
+2. **Is it correct?** Check unchecked indexes, narrowing conversions, silent `??` fallbacks, missed cleanup and untrusted input without limits.
+3. **Do the tests prove it?** Each new behavior needs a test that would fail without it. Look for removed or weakened tests.
+4. **Does it follow `AGENTS.md`?** Check function and file length, tests beside the code, and changes to lint rules, workflows or tool versions nobody asked for.
+5. **Does it need more access?** Question every new dependency and permission in `package.blood`, and read the `package.lock` diff.
 
-For Blood changes, use [Bandage](../bb-bandage/SKILL.md) with the same base as the review. Run `mise run bandage -- audit --base BASE` from the reviewed checkout. A finding outside the diff can result from removing the last caller. Check that connection before attributing it to the PR.
+Run `mise run gate` and `bandage audit --base BASE`. Confirm a finding with `blood show --callers SYMBOL` before removing code.
 
-## Make two passes
+Report problems by impact, each with file, line, the input that triggers it and the result. If you find none, say what you could not check. When asked only for a review, change nothing.
 
-**Requested behavior.** Follow a successful case and a failure through real callers. Match each promised outcome to code and evidence. Look for missing behavior, accidental scope changes and compatibility breaks. For instance, a test of status 2 cannot tell a usage error from a blank-name error. Check both streams. If there is no spec, state which contracts you could verify.
-
-**Project rules and correctness.** Inspect affected `needs`, `fails`, permissions and lockfile changes. Check for unchecked indices, narrowing conversions, silent `??` fallbacks, invalidated views and missed cleanup. For concurrent changes account for blocked peers. Check whether a caller could still read persisted data, whether tests actually ran and whether a [changeset](../../../.changesets/README.md) covers user-visible migration.
-
-For new or moved files, check `mise run lint:structure` and the [project conventions](../../../AGENTS.md#organize-blood-files). Verify the sidecar exercises the corresponding behavior. A missing sidecar warning alone does not demonstrate a bug. For a large split, check that filenames describe separate responsibilities.
-
-## Match the requested output
-
-For review, lead with actionable findings by impact. Give the changed path and line, triggering input, consequence and evidence. Distinguish a requirement gap from a project rule or an open question. When clean, state the remaining verification gaps. Leave the tree unchanged for a review-only request.
-
-For a PR draft, follow `.github/PULL_REQUEST_TEMPLATE.md` when present. Show the smallest useful before/after example, the checks actually run and who could be affected. Link the changeset when applicable. Leave unverified boxes unchecked. Explain whether reverting the code would also undo changes to data, dependency permissions or published interfaces. Drafting does not publish the PR.
+For a PR description, give the reason, a before/after example, the checks you ran and who is affected. The PR title becomes the release note, so write it for users.

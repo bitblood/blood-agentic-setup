@@ -1,5 +1,0 @@
-#!/usr/bin/env bash
-#MISE description="Run Blood tests, optionally filtered with -- -k SUBSTRING -x"
-set -euo pipefail
-source .mise/project.sh
-exec blood test "$@"

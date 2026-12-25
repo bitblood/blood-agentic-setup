@@ -1,6 +1,6 @@
 ---
 name: bb-review
-description: Review a Blood worktree, branch or pull request against a request and project rules. Also use to draft a PR description from a verified diff.
+description: Review local changes, a branch or a pull request, or write a PR description. Use before handing back any change.
 ---
 
-Read and follow [the canonical bb-review skill](../../../.agents/skills/bb-review/SKILL.md) at `.agents/skills/bb-review/SKILL.md` from the repository root. Resolve its references from that directory.
+Read and follow `.agents/skills/bb-review/SKILL.md`.

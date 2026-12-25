@@ -1,0 +1,115 @@
+name: Release
+
+# Keeps one release PR open. A maintainer labels it release:patch,
+# release:minor or release:major, then merges it to publish.
+# Turn it on with the repository variable ENABLE_RELEASES=true.
+on:
+  push:
+    branches: [main, master, trunk]
+  # Runs the default branch's copy of this file, never code from the PR.
+  pull_request_target:
+    types: [labeled, unlabeled]
+  workflow_dispatch:
+
+permissions: {}
+{% raw %}
+jobs:
+  version:
+    if: vars.ENABLE_RELEASES == 'true' && github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: version
+        run: bash .github/release.sh version
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  build:
+    needs: version
+    if: needs.version.outputs.tag != ''
+    strategy:
+      matrix:
+{%- endraw %}
+        os: [ubuntu-24.04{% if project_type == 'cli' %}, macos-15{% endif %}]
+{%- raw %}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        with:
+          cache: false
+      - run: mise run gate
+{%- endraw %}
+{%- if project_type == 'cli' %}
+      - run: |
+          mise run build
+          tar -czf "{{ package_name }}-$(uname -s)-$(uname -m).tar.gz" -C dist {{ package_name }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: {% raw %}${{ matrix.os }}{% endraw %}
+          path: "*.tar.gz"
+          if-no-files-found: error
+{%- endif %}
+{%- raw %}
+
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+{%- endraw %}
+{%- if project_type == 'cli' %}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+{%- endif %}
+{%- raw %}
+      - run: bash .github/release.sh publish "$TAG"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+
+  # Runs after publishing, so the next PR starts from the new version.
+  pull-request:
+    needs: [version, publish]
+    if: >-
+      !cancelled() && !failure() && vars.ENABLE_RELEASES == 'true' &&
+      (github.event_name != 'pull_request_target' ||
+       (startsWith(github.event.label.name, 'release:') &&
+        github.event.pull_request.head.ref == 'release/next' &&
+        github.event.pull_request.head.repo.full_name == github.repository))
+    runs-on: ubuntu-24.04
+    concurrency: release-pull-request
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+      - run: bash .github/release.sh pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.repository.default_branch }}
+{% endraw -%}

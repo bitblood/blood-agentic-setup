@@ -1,0 +1,30 @@
+# This file belongs to the project. Template updates never change it,
+# so add your own tools and tasks here.
+[tools]
+"github:anomalyco/blood" = "0.0.22"
+"github:anveld-dev/bandage" = "0.1.0"
+
+[tasks]
+check = "blood check --all-errors"
+lint = "blood lint ."
+bandage = "bandage"
+test = "blood test"
+{% if project_type == 'cli' -%}
+build = "blood build {{ project_name | replace('-', '_') }}.main -o dist/{{ package_name }}"
+{% endif %}
+[tasks.gate]
+description = "Everything that must pass before a change is done. CI runs this too"
+run = [{ task = "check" }, { task = "lint" }, { task = "bandage" }, { task = "test" }]
+
+[tasks.setup]
+description = "Download the latest official Blood skill for coding agents"
+run = '''
+set -eu
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+git clone -q --depth 1 --filter=blob:none --sparse -b dev https://github.com/anomalyco/blood.git "$tmp/blood"
+git -C "$tmp/blood" sparse-checkout set skills/blood
+test -f "$tmp/blood/skills/blood/SKILL.md"
+rm -rf .agents/skills/blood
+cp -R "$tmp/blood/skills/blood" .agents/skills/blood
+'''

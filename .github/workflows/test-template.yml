@@ -1,4 +1,4 @@
-name: Test the Blood template
+name: Test the template
 
 on: [push, pull_request]
 
@@ -6,32 +6,20 @@ permissions:
   contents: read
 
 jobs:
-  integration:
-    name: ${{ matrix.suite }} (${{ matrix.os }})
+  test:
     strategy:
-      # Report every platform and suite, even after one fails.
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-15]
-        suite: [template, consumer]
+        suite: [template, release]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: 0.14.0
-          enable-cache: false
       - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
-          version: 2026.12.17
-          cache: false
           install: false
-      - name: Test generated projects and template upgrades
-        if: matrix.suite == 'template'
-        run: mise exec github:rhysd/actionlint@1.7.12 -- bash tests/template.sh
-      - name: Consume tagged Blood packages
-        if: matrix.suite == 'consumer'
-        run: bash tests/consumer.sh
+      - run: bash tests/${{ matrix.suite }}.sh

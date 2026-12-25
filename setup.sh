@@ -27,7 +27,7 @@ case "$source_repo" in
         exit 2 ;;
 esac
 if [[ -e "$destination" || -L "$destination" ]]; then
-    echo "Refusing to overwrite $destination. Use mise run setup:update inside an existing project." >&2
+    echo "Refusing to overwrite $destination. Use uvx copier update inside an existing project." >&2
     exit 1
 fi
 
@@ -63,12 +63,11 @@ if [[ -e $source_repo/.git ]]; then
         exit 1
     fi
 elif [[ -d $source_repo ]]; then
-    echo 'Unversioned template preview. Use a tagged Git checkout for updates and shared workflows.' >&2
+    echo 'Unversioned template preview. Use a tagged Git checkout for updates.' >&2
 fi
 if [[ -n $revision ]]; then options+=(--vcs-ref "$revision"); fi
-# Keep the standalone installer in sync with template/.mise/copier.
 uvx --from copier==9.19.2 copier copy --defaults --quiet ${options[@]+"${options[@]}"} "$source_repo" "$destination"
 git init -q -b trunk "$destination"
 printf 'Created %s. Review the files, then run:\n' "$destination"
-printf '  cd %q\n  mise trust mise.toml\n  mise run setup\n  mise run gate\n' "$destination"
-echo 'Commit the generated files before running setup:update.'
+printf '  cd %q\n  mise trust\n  mise run setup\n  mise run gate\n' "$destination"
+echo 'Commit the generated files before updating from the template.'

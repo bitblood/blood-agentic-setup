@@ -1,22 +1,12 @@
-# BEGIN MANAGED blood-agentic-setup
 .blood/
 .blood-db/
 /dist/
-# Local specs and task lists. Add !/plans/ below the managed section to share them.
-/plans/
+# Downloaded by `mise run setup`
+/.agents/skills/blood/
+# Local specs and task lists
+/plans/*.md
 /mise.local.toml
-/mise.local.lock
-/.env
-/.env.*
-!/.env.example
+.env
+.env.*
+!.env.example
 .DS_Store
-*.o
-*.obj
-*.dylib
-*.so
-*.dll
-*.pdb
-*.exe
-# END MANAGED blood-agentic-setup
-
-# Project-specific exclusions

@@ -1,4 +1,0 @@
-#!/usr/bin/env bash
-#MISE description="Check the recorded Bitblood source for newer releases without updating files"
-set -euo pipefail
-exec .mise/copier check-update "$@"

@@ -1,5 +1,0 @@
-#!/usr/bin/env bash
-#MISE description="Type-check the project or a specific target"
-set -euo pipefail
-source .mise/project.sh
-exec blood check --all-errors "$@"

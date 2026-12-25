@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Used by workflows/release.yml: release.sh pr | version | publish TAG
+set -euo pipefail
+
+manifest={{ member_path ~ '/' if member_path }}package.blood
+branch=release/next
+repo=$GITHUB_REPOSITORY
+last=$(git tag --list 'v*' --sort=-v:refname | grep -Em1 '^v[0-9]+\.[0-9]+\.[0-9]+$' || true)
+
+# The version a label selects, or nothing without exactly one release label.
+next_version() {
+    local major minor patch
+    IFS=. read -r major minor patch <<<"${last#v}"
+    case $1 in
+        release:major) echo "$((major + 1)).0.0" ;;
+        release:minor) echo "$((major)).$((minor + 1)).0" ;;
+        release:patch) echo "$((major)).$((minor)).$((patch + 1))" ;;
+    esac
+}
+
+# GitHub lists the merged PRs and their authors. Leave out the release PRs.
+notes() { # TAG COMMIT
+    gh api "repos/$repo/releases/generate-notes" -f tag_name="$1" -f target_commitish="$2" \
+        ${last:+-f previous_tag_name="$last"} --jq .body | sed '/ by @github-actions/d'
+}
+
+case ${1:-} in
+pr)
+    if [[ -n $last && $(git rev-list --count "$last..HEAD") == 0 ]]; then
+        echo "Nothing new since $last."
+        exit
+    fi
+    for bump in patch minor major; do
+        gh label create "release:$bump" --force --description "Release a $bump version"
+    done
+    open=$(gh api "repos/$repo/pulls?state=open&base=$BASE&head=${repo%%/*}:$branch" --jq '.[0] // empty')
+    label=$(jq -r '[.labels[].name | select(startswith("release:"))] | join(" ")' <<<"$open")
+    version=$(next_version "$label")
+    if [[ -n $version ]]; then
+        title="Release v$version"
+        help="Merge this PR to publish v$version."
+        sed -E "s/^(    version: )\"[^\"]*\"/\1\"$version\"/" "$manifest" >"$manifest.tmp"
+        mv "$manifest.tmp" "$manifest"
+    else
+        title='Release: choose a version'
+        help='Add one label: `release:patch`, `release:minor` or `release:major`. Merging without one publishes nothing.'
+    fi
+    body=$(printf '%s\n\n%s\n' "$help" "$(notes "v${version:-next}" "$(git rev-parse HEAD)")")
+    git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+        commit -q --allow-empty -am "$title"
+    git push -q --force origin "HEAD:refs/heads/$branch"
+    if [[ -n $open ]]; then
+        gh pr edit "$(jq .number <<<"$open")" --title "$title" --body "$body"
+    else
+        gh pr create --head "$branch" --base "$BASE" --title "$title" --body "$body"
+    fi
+    ;;
+version)
+    # GitHub can take a moment to connect a merge to its PR.
+    for wait in 5 10 0; do
+        merged=$(gh api "repos/$repo/commits/$GITHUB_SHA/pulls" --jq \
+            ".[] | select(.head.ref == \"$branch\" and .head.repo.full_name == \"$repo\" and .merge_commit_sha == \"$GITHUB_SHA\")")
+        [[ -z $merged ]] && git log -1 --format=%B | grep -Eq "$branch|^Release" || break
+        sleep "$wait"
+    done
+    [[ -n $merged ]] || { echo 'Not a release.'; exit; }
+    label=$(jq -r '[.labels[].name | select(startswith("release:"))] | join(" ")' <<<"$merged")
+    version=$(next_version "$label")
+    [[ -n $version ]] || { echo 'Merged without one release label. Nothing to publish.'; exit; }
+    if ! grep -Eq "^    version: \"$version\"" "$manifest"; then
+        echo "::error::$label means v$version, but $manifest has another version. The PR was merged before it was refreshed."
+        exit 1
+    fi
+    echo "tag=v$version" >>"$GITHUB_OUTPUT"
+    ;;
+publish)
+    shopt -s nullglob
+    notes "$2" "$GITHUB_SHA" | gh release create "$2" --repo "$repo" --target "$GITHUB_SHA" \
+        --title "$2" --notes-file - dist/*.tar.gz
+    ;;
+*) echo 'Usage: release.sh pr | version | publish TAG' >&2; exit 2 ;;
+esac

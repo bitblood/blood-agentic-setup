@@ -1,28 +1,38 @@
 ---
 name: bb-plan
-description: Brainstorm an idea, or turn a Blood feature request, issue or migration into a spec, implementation plan or ordered tickets. Use when weighing options or deciding scope, behavior, dependencies and acceptance tests.
+description: Brainstorm an idea, or turn a feature request into a short spec and task list. Use before work that is unclear or takes several steps.
 ---
 
-# Plan from a caller's example
+# Plan a change
 
-Read the request, related decisions, manifests and nearest tests. Compare what a caller can do today with the proposed behavior. For an incoming bug report, check whether the current version still exhibits it. Separate a confirmed bug from a request for a new contract.
+Read the request, the code it touches and the nearest tests first. A small, clear fix needs no plan.
 
-## Resolve the consequential decision first
+## If it is unclear what to build
 
-Use concrete inputs to expose ambiguous terms. In the starter CLI, “no name” could mean no argument, an empty argument or spaces. With no argument the user gets `Hello, world!`. Passing `" "` writes a diagnostic to stderr and exits 2. A request to change the default greeting might affect only the first case.
+1. Name the problem behind the idea. Look for a simpler way to solve it.
+2. Ask at most four questions at a time, each with a recommended answer. Look up what the code can tell you.
+3. Compare two or three options, including doing nothing. Recommend one and say what decides it.
+4. Name the weakest assumption and the likeliest failure. Let the user choose before you write a spec.
 
-Check existing definitions, tests and docs before asking. When two plausible answers affect callers differently, show the difference, recommend one and ask about that choice. For a large effort, identify what the answer unlocks. Leave unrelated uncertainties for later. When asked to summarize an agreed design, preserve the decisions already made.
+## Write the spec
 
-## Choose the requested output
+Keep it to one page. Skip a section that has nothing to say.
 
-- **Open idea** — [explore the options](references/brainstorm.md) and let the user pick a direction before writing a spec.
-- **Spec** — follow [the one-page format](references/spec.md). Describe the caller's problem, examples of success and failure, public types or CLI output, compatibility promises, acceptance checks and exclusions. Mark unsettled choices explicitly.
-- **Plan or tickets** — follow [the task format](references/tasks.md). Give each step a demonstrable result, a way to verify it and only its actual prerequisites. Start with one path from input through the real interface to output. Keep independent work visibly independent.
-- **Feature request** — follow `.github/ISSUE_TEMPLATE/feature_request.md` when present. Show the caller's problem, a concrete example and the limits of the current workaround.
-- **Wide migration** — if one switch would break callers, introduce a compatible form, migrate consumers in verifiable groups, then retire the old form when the compatibility policy permits. Include stored data, permissions, external consumers and rollback where relevant.
+```markdown
+# Export greetings as CSV
+## Problem
+## Examples        exact command or call and its result, including one failure
+## Contract        public signatures, output, new permissions, compatibility
+## Decisions       what was chosen and why; mark open questions **Open**
+## Out of scope
+## Tasks
+- [ ] **1. Export one greeting.** `hello-tools --csv Ada` prints a header and one row.
+  - Check: a CLI test compares stdout exactly.
+  - Blocked by: none
+```
 
-## Keep the plan where the next session can find it
+- Each task delivers one behavior from input to output, fits in one session and passes `mise run gate` alone. Do not split by layer.
+- Put a refactor that makes the change easier first, as its own task.
+- When a change breaks many callers, add the new form, move the callers, then remove the old form.
 
-Draft in the response. Once the user agrees to work with several tasks, save the spec and its tasks together as `plans/<feature>.md` in the project root. Git ignores `plans/`, so these notes stay on this machine and cannot be restored from history. Use one file per feature. If it outgrows a page or two, look for two features. Create issues or tracked documents only when the user asks.
-
-A clear local fix can go straight to a regression test when implementation is in scope.
+Show the plan and ask what to change. Once agreed, save it as `plans/<feature>.md`. Git ignores that file, so it exists only on this machine.

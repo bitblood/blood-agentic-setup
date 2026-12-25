@@ -4,24 +4,16 @@ _preserve_symlinks: true
 _exclude:
   - .DS_Store
   - _licenses
-  # These defaults only belong to the initial copy. Excluding them during
-  # updates also keeps deliberately deleted starter files from coming back.
+  # The project owns these files. Updates never change them.
   - |
     {% if _copier_operation == 'update' %}
     /README.md
-    /CHANGELOG.md
-    /version.txt
     LICENSE
     *.blood
     /package.lock
-    /.mise/blood.sha256
     /mise.toml
     /bandage.toml
     /blood-lint.json
-    /.gitattributes
-    /renovate.json
-    /.github/PULL_REQUEST_TEMPLATE.md
-    /.github/ISSUE_TEMPLATE/
     {% endif %}
 
 project_name:
@@ -73,21 +65,3 @@ project_license:
   choices: ["Apache-2.0", ""]
   default: Apache-2.0
   help: Include the Apache License 2.0 or leave blank for a custom license
-distribute:
-  type: bool
-  default: false
-  help: Attach binary archives to GitHub releases
-  validator: >-
-    {% if distribute and project_type == "library" %}Libraries have no binary to distribute.{% endif %}
-
-setup_repository:
-  type: str
-  default: ""
-  help: Optional GitHub owner/repository hosting the template and its reusable workflows
-  validator: >-
-    {%- if setup_repository and not (setup_repository | regex_search('^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}\\Z')) -%}
-    Use owner/repository without a URL, ref or whitespace, or leave this blank.
-    {%- elif setup_repository and (not _copier_conf.vcs_ref_hash or
-    not (_copier_answers.get('_commit', '') | regex_search('^v?[0-9]+[.][0-9]+[.][0-9]+$'))) -%}
-    Shared workflows require a stable Git tag available in the named repository.
-    {%- endif -%}

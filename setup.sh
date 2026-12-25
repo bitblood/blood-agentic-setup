@@ -118,6 +118,7 @@ while IFS= read -r file; do
     case $file in
         LICENSE) [[ -z $(find "$destination" -maxdepth 1 \( -iname 'licen[sc]e*' -o -iname 'copying*' \)) ]] || continue ;;
         README.md) [[ -z $(find "$destination" -maxdepth 1 -iname 'readme*') ]] || continue ;;
+        CODE_OF_CONDUCT.md) [[ -z $(find "$destination" -maxdepth 2 -iname 'code_of_conduct*') ]] || continue ;;
     esac
     if linked "$file"; then
         links+=("$file")

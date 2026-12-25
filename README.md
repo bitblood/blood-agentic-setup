@@ -172,6 +172,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/bitblood/blood-agentic-setup
 | Missing files | Added |
 | A file that differs from the template, such as `AGENTS.md` or `.gitignore` | The template's version is added as `AGENTS.md.new` |
 | Existing Blood code | Its name and type are read from `package.blood`. The greeting example and README are left out. With `--defaults`, no license is added |
+| Your own README, license or code of conduct | Kept, without a second one or a `.new` file |
 
 Then:
 
@@ -192,6 +193,7 @@ Then:
 | `AGENTS.md`, `CLAUDE.md` | Rules for coding agents |
 | `.agents/skills/` | Plan, design, implement, debug, secure, document and review. `.claude/skills/` points to them |
 | `bandage.toml`, `blood-lint.json` | Limits and lint rules |
+| `CODE_OF_CONDUCT.md` | The same one Blood uses. Change it as you like; updates keep your version |
 | `.github/workflows/ci.yml` | Runs `mise run gate` on every PR and merge, on Linux amd64 and arm64 |
 | `.github/workflows/release.yml`, `.github/release.sh` | The release PR |
 | `install.sh` | Installs your CLI. Only with `release_cli` |

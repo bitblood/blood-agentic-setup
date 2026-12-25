@@ -132,10 +132,11 @@ done
 test -x "$tmp/old/my-app/dist/my-app" && test -x "$tmp/old/ws/dist/tool" || fail 'adopted CLIs not built'
 
 mkdir -p "$tmp/old/links/.agents/skills" "$tmp/old/links/.claude" && cd "$tmp/old/links"
-echo '# Mine' >README.md; echo MIT >LICENSE.txt
+echo '# Mine' >README.md; echo MIT >LICENSE.txt; mkdir .github; echo 'Be nice' >.github/CODE_OF_CONDUCT.md
 ln -s ../.agents/skills .claude/skills; ln -s README.md CLAUDE.md
 adopt || { cat "$tmp/log"; fail 'adopt a folder without code'; }
 test "$(cat README.md)" = '# Mine' && test ! -e LICENSE && test ! -e README.md.new || fail 'README or license replaced'
+test ! -e CODE_OF_CONDUCT.md && test "$(cat .github/CODE_OF_CONDUCT.md)" = 'Be nice' || fail 'code of conduct replaced'
 test -L CLAUDE.md && test -L .claude/skills && test -f package.blood || fail 'links replaced or project missing'
 grep -q 'Read `.agents' .agents/skills/bb-plan/SKILL.md && fail 'pointer written through a link'
 echo 'ok: existing projects are set up without changing their files'
@@ -166,6 +167,7 @@ sed -i.bak "/^\[tasks\]/r $tmp/mine" mise.toml && rm mise.toml.bak
 mkdir -p .mise/tasks && printf '#!/bin/sh\necho my script\n' >.mise/tasks/script && chmod +x .mise/tasks/script
 echo 'Our own rule.' >>AGENTS.md
 echo '/private/' >>.gitignore
+echo 'Our own conduct.' >CODE_OF_CONDUCT.md
 commit . 'feat: own tasks'
 cp mise.toml "$tmp/mise.before"
 cd "$tmp/template"
@@ -180,6 +182,7 @@ test "$(mise run mine 2>/dev/null)" = 'my own task' || fail 'own task'
 test "$(mise run script 2>/dev/null)" = 'my script' || fail 'own script'
 grep -q '^## Start here$' AGENTS.md || fail 'AGENTS.md was not updated'
 grep -q 'Our own rule.' AGENTS.md || fail 'project rule lost'
+test "$(cat CODE_OF_CONDUCT.md)" = 'Our own conduct.' || fail 'own code of conduct lost'
 grep -q '^/new-ignore/$' .gitignore && grep -q '^/private/$' .gitignore || fail '.gitignore merge'
 echo 'ok: update keeps own tasks, scripts and rules'
 cd "$tmp/old/my-app"

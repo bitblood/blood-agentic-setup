@@ -59,6 +59,17 @@ seed = "blood run scripts.seed"
 
 Longer scripts can go in `.mise/tasks/`. Template updates touch neither. To add a check to every PR, add it to `gate`.
 
+## Free disk space
+
+Blood keeps its cache in `~/.cache/blood` and never removes a project's part of it, even after you delete the project.
+
+| Command | Deletes |
+| --- | --- |
+| `mise run clean` | This project's cache, `dist/` and the old `.blood/` folder |
+| `mise run clean-cache` | Caches of projects that no longer exist, and shared files above 5 GB |
+
+Both are safe for your code. The next build is slower, and `blood test --failed` forgets earlier failures. Run them when no build is running. `mise prune` removes compiler versions no project uses.
+
 ## Releases
 
 1. Allow GitHub Actions to create pull requests (Settings > Actions > General, first in the organization, then in the repository) and set the repository variable `ENABLE_RELEASES` to `true`.

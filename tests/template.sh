@@ -69,6 +69,23 @@ B
 mise run test -k 'tagged libraries' -x 2>&1 | grep -q 'passed=1 failed=0' || fail 'tagged libraries'
 echo 'ok: tagged libraries install'
 
+# Cleaning removes only this project's cache, or those of deleted projects.
+cd "$tmp/lib"
+store() { grep -lsF "\"physical_path\":\"$1\"" "$tmp"/cache/v1/ws/*/origin; }
+store "$tmp/lib" >/dev/null && store "$tmp/lib-ws" >/dev/null || fail 'no cache to clean'
+mkdir -p .blood
+mise run clean >/dev/null 2>&1 || fail clean
+if store "$tmp/lib" >/dev/null; then fail 'clean kept the cache'; fi
+test ! -e .blood || fail 'clean kept .blood'
+store "$tmp/lib-ws" >/dev/null || fail 'clean removed the cache of another project'
+test -z "$(git status --porcelain)" || fail 'clean changed project files'
+mise run gate >/dev/null 2>&1 || fail 'gate after clean'
+mv "$tmp/lib-ws" "$tmp/moved"
+mise run clean-cache >/dev/null 2>&1 || fail clean-cache
+if store "$tmp/lib-ws" >/dev/null; then fail 'clean-cache kept a deleted project'; fi
+store "$tmp/lib" >/dev/null && store "$tmp/cli-ws" >/dev/null || fail 'clean-cache removed a live project'
+echo 'ok: clean and clean-cache'
+
 # A template update brings new shared files and keeps everything the project owns.
 cd "$tmp/cli-ws"
 printf '\n[tasks]\nmine = "echo my own task"\n' | sed '1,2d' >"$tmp/mine"

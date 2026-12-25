@@ -39,3 +39,30 @@ if hook=$(git rev-parse --git-path hooks/pre-commit) && [ ! -e "$hook" ] && ! gi
     chmod +x "$hook"
 fi
 '''
+
+[tasks.clean]
+description = "Delete this project's build files and saved results. The next build is slower"
+run = '''
+set -eu
+blood daemon stop >/dev/null 2>&1 || true
+cache=${BLOOD_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/blood}
+for origin in "$cache"/v1/ws/*/origin; do
+    if grep -qsF "\"physical_path\":\"$(pwd -P)\"" "$origin"; then rm -rf "$(dirname "$origin")"; fi
+done
+rm -rf dist .blood
+'''
+
+[tasks.clean-cache]
+description = "Shrink the cache all Blood projects share, and drop leftovers of deleted projects"
+run = '''
+set -eu
+cache=${BLOOD_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/blood}
+for origin in "$cache"/v1/ws/*/origin; do
+    project=$(sed -n 's/.*"physical_path":"\([^"\\]*\)".*/\1/p' "$origin" 2>/dev/null || true)
+    if [ -n "$project" ] && [ ! -e "$project" ]; then
+        echo "Removing the cache of $project"
+        rm -rf "$(dirname "$origin")"
+    fi
+done
+blood cache prune --max-gb 5
+'''

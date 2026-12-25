@@ -27,6 +27,17 @@ for name in cli cli-ws; do
 done
 echo 'ok: the gate builds working binaries'
 
+# The Linux release build needs no system libraries. It needs musl-dev.
+if [[ $(uname -s) == Linux ]]; then
+    for name in cli cli-ws; do
+        cd "$tmp/$name"
+        mise run build --target "$(uname -m)-unknown-linux-musl" >"$tmp/log" 2>&1 || { cat "$tmp/log"; fail "$name musl"; }
+        test "$("dist/$name" Ada)" = 'Hello, Ada!' || fail "$name musl binary"
+        if ldd "dist/$name" >/dev/null 2>&1; then fail "$name needs system libraries"; fi
+    done
+    echo 'ok: self-contained Linux builds'
+fi
+
 # Bad code fails the checks, and the hook from setup stops the commit.
 cd "$tmp/cli"
 mise run setup >/dev/null 2>&1 || fail setup

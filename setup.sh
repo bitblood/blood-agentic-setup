@@ -5,7 +5,9 @@ set -euo pipefail
 usage() {
     cat <<'HELP'
 Usage: bash setup.sh DESTINATION [--defaults] [--data KEY=VALUE]... [--vcs-ref REF]
-Example: bash setup.sh my-lib --data project_type=library --data workspace=true
+Examples:
+  bash setup.sh my-lib --data project_type=library --data workspace=true
+  bash setup.sh my-cli --data github_owner=my-org --data 'release_cli=[linux, macos]'
 
 DESTINATION must be new. It supplies the default package name.
 Asks for each option without --data. With --defaults, or without a terminal,

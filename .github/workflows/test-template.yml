@@ -22,4 +22,6 @@ jobs:
       - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
         with:
           install: false
+      - if: matrix.suite == 'template'
+        run: sudo apt-get update -qq && sudo apt-get install -yqq musl-dev
       - run: bash tests/${{ matrix.suite }}.sh

@@ -22,7 +22,7 @@ Once a version is released:
 curl -fsSL https://github.com/{{ github_owner or 'your-org' }}/{{ project_name }}/releases/latest/download/install.sh | sh
 ```
 
-Add `-s -- 1.2.0` after `sh` for one version. With mise: `mise use -g github:{{ github_owner or 'your-org' }}/{{ project_name }}`.
+This works once the repository is public. Add `-s -- 1.2.0` after `sh` for one version. With mise: `mise use -g github:{{ github_owner or 'your-org' }}/{{ project_name }}`.
 {% else %}
 See the [latest release](https://github.com/{{ github_owner or 'your-org' }}/{{ project_name }}/releases/latest).
 {% endif %}{% endif %}

@@ -19,6 +19,10 @@ main() {
     esac
     dir=${INSTALL_DIR:-$HOME/.local/bin}
     file=$name-$(uname -s)-$(uname -m).tar.gz
+    # Blood builds for macOS 15 by default.
+    if [ "$(uname -s)" = Darwin ] && [ "$(sw_vers -productVersion | cut -d. -f1)" -lt 15 ]; then
+        fail 'needs macOS 15 or newer'
+    fi
     tmp=$(mktemp -d)
     trap 'rm -rf "$tmp"' EXIT
 

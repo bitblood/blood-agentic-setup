@@ -66,7 +66,8 @@ while [ $# -gt 1 ]; do [ "$1" = -o ] && out=$2; shift; done
 cp "$GH/site/${1#https://github.com/}" "$out" 2>/dev/null || exit 22
 C
     printf '#!/bin/sh\n[ "$1" = -s ] && echo "$OS" || echo "$ARCH"\n' >"$tmp/bin/uname"
-    chmod +x "$tmp/bin/curl" "$tmp/bin/uname"
+    printf '#!/bin/sh\necho "${MACOS:-15.0}"\n' >"$tmp/bin/sw_vers"
+    chmod +x "$tmp/bin/curl" "$tmp/bin/uname" "$tmp/bin/sw_vers"
     mkdir -p dist "$tmp/build"
     grep -qx "repo=team/$name" install.sh || fail 'owner missing in install.sh'
     for machine in Linux-x86_64 Darwin-arm64; do
@@ -99,13 +100,15 @@ C
     done
     if install Linux x86_64 9.9.9; then fail 'unknown version accepted'; fi
     grep -q 'cannot download version 9.9.9' "$tmp/log" || fail 'unknown version not explained'
+    if MACOS=14.7.1 install Darwin arm64; then fail 'old macOS accepted'; fi
+    grep -q 'needs macOS 15' "$tmp/log" || fail 'old macOS not explained'
     if install Darwin x86_64; then fail 'unsupported computer accepted'; fi
     grep -q 'no download for Darwin x86_64' "$tmp/log" || fail 'unsupported computer not explained'
     echo tampered >>"$site/latest/download/$name-Linux-x86_64.tar.gz"
     if install Linux x86_64; then fail 'changed download accepted'; fi
     grep -q 'does not match its checksum' "$tmp/log" || fail 'checksum not explained'
     test "$("$program")" = Darwin-arm64 || fail 'failed install replaced the program'
-    rm -r dist "$tmp/bin/curl" "$tmp/bin/uname"
+    rm -r dist "$tmp/bin/curl" "$tmp/bin/uname" "$tmp/bin/sw_vers"
     echo 'ok: install.sh'
 }
 

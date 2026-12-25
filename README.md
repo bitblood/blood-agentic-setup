@@ -221,7 +221,7 @@ They need the setting from [step 5](#5-allow-releases).
 2. A maintainer adds one label: `release:patch`, `release:minor` or `release:major`. The PR title shows the new version. New merges keep the label.
 3. Merge once `gate` is green. The gate runs again and the version is tagged and published. With [`release_cli`](#publish-a-cli), your CLI is built and attached.
 
-Without the branch rule from [step 7](#7-protect-the-branch), merging without a label publishes nothing. Branches must be named `main`, `master` or `trunk`.
+Without the branch rule from [step 7](#7-protect-the-branch), merging without a label publishes nothing. Branches must be named `main`, `master` or `trunk`. Forks do not release.
 
 ## Publish a CLI
 
@@ -236,11 +236,13 @@ This adds `install.sh` and the build jobs to `release.yml`. Review and merge it 
 
 | Choice | Each release includes |
 | --- | --- |
-| `linux` | Builds for amd64 and arm64. They need glibc 2.36 or newer, as in Debian 12 and Ubuntu 24.04 |
-| `macos` | A build for Apple Silicon. In private repositories, GitHub charges more for Mac minutes |
+| `linux` | Builds for amd64 and arm64. Each is one file without system libraries, so it also runs on Alpine and older systems. amd64 needs a processor with AVX2, about 2013 or newer |
+| `macos` | A build for Apple Silicon with macOS 15 or newer. In private repositories, GitHub charges more for Mac minutes |
 | Either | `SHA256SUMS.txt` and `install.sh` |
 
-Each release shows its install command. The repository must be public:
+Write the choice as a list, also for one system: `release_cli=[linux]`. The Linux build passes `--target` to your `build` task and uses musl, so C libraries you link must be available for musl.
+
+Each release shows its install command. `install.sh` works only while the repository is public:
 
 ```sh
 curl -fsSL https://github.com/your-org/my-cli/releases/latest/download/install.sh | sh                 # latest version

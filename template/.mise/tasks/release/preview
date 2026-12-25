@@ -1,52 +1,11 @@
 #!/usr/bin/env bash
-#MISE description="Check Blood release metadata and preview pending Conventional Commits offline"
+#MISE description="Check Blood metadata and preview pending changesets offline"
 set -euo pipefail
 
-fail() { printf '%s\n' "$*" >&2; exit 1; }
-case "${1:-}" in
-    --check) [[ $# == 1 ]] || fail 'Use release:preview -- --check' ;;
-    --verify) [[ $# == 2 ]] || fail 'Use release:preview -- --verify vX.Y.Z' ;;
-    '') ;;
-    *) fail 'Usage: mise run release:preview [-- --check | -- --verify vX.Y.Z]' ;;
+command -v ruby >/dev/null || { echo 'Install Ruby 2.6+ to check release metadata.' >&2; exit 1; }
+case "$#:${1:-}" in
+    0:) exec ruby .github/release/release.rb preview ;;
+    1:--check) exec ruby .github/release/release.rb check ;;
+    2:--verify) exec ruby .github/release/release.rb verify "$2" ;;
+    *) echo 'Usage: mise run release:preview [-- --check | -- --verify vX.Y.Z]' >&2; exit 2 ;;
 esac
-command -v jq >/dev/null || fail 'Install jq to validate release metadata.'
-config=release-please-config.json
-jq -e '.draft == true and ."release-type" == "simple" and
-    (."force-tag-creation" != true) and (.packages | keys == ["."])' "$config" >/dev/null ||
-    fail 'Release Please must stage one draft without pre-creating its tag.'
-manifest=$(jq -er '.packages["."]["extra-files"][0].path' "$config")
-[[ "$manifest" =~ ^(pkg/[a-z][a-z0-9_-]*/)?package\.blood$ ]] || fail 'Unexpected Blood package path.'
-version=$(cat version.txt)
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail 'Expected X.Y.Z in version.txt.'
-# Only the version line may carry a Release Please marker. In particular,
-# the compiler pin and capability declarations must never be rewritten.
-value=$(sed -nE 's|^[[:space:]]*version:[[:space:]]*"([0-9.]+)"[[:space:]]*// x-release-please-version[[:space:]]*$|\1|p' "$manifest")
-[[ "$value" == "$version" && $(grep -c 'x-release-please-' "$manifest") == 1 ]] ||
-    fail "Keep the version in $manifest and version.txt aligned and mark only the version line."
-recorded=$(jq -er '.["."]' .release-please-manifest.json)
-if [[ "$recorded" == 0.0.0 ]]; then
-    # The zero sentinel prevents skipping the first tag.
-    [[ "$version" == "$(jq -er '.["initial-version"]' "$config")" ]] || fail 'Initial version mismatch.'
-    [[ "${1:-}" != --verify ]] || fail 'The first release PR has not been merged.'
-else
-    [[ "$version" == "$recorded" ]] || fail 'Release Please manifest version mismatch.'
-    heading=$(sed -nE '/^#{2,3} \[?v?[0-9]/{s/^#{2,3} \[?v?([0-9]+\.[0-9]+\.[0-9]+).*/\1/p;q;}' CHANGELOG.md)
-    [[ "$version" == "$heading" ]] || fail 'Latest CHANGELOG.md heading must match version.txt.'
-fi
-printf 'Checked %s at v%s\n' "$manifest" "$version"
-if [[ "${1:-}" == --verify ]]; then
-    [[ "$2" == "v$version" ]] || fail "Tag $2 does not match v$version."
-    exit 0
-fi
-[[ "${1:-}" != --check ]] || exit 0
-
-git rev-parse --verify HEAD >/dev/null 2>&1 || fail 'Commit the project before previewing a release.'
-[[ $(git rev-parse --is-shallow-repository) == false ]] || fail 'Fetch full history and tags to preview a release.'
-range=HEAD
-if tag=$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' HEAD 2>/dev/null); then
-    range="$tag..HEAD"
-fi
-printf '\nCandidate changes (%s)\n' "$range"
-git log --no-merges --extended-regexp --format='%h %s' \
-    --grep='^(feat|fix|perf)(\([^)]+\))?!?: |^[a-z]+(\([^)]+\))?!: |^BREAKING[ -]CHANGE: ' "$range"
-echo 'Release Please prepares the exact version and changelog in a reviewable PR.'

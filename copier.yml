@@ -4,7 +4,15 @@ _preserve_symlinks: true
 _exclude:
   - .DS_Store
   - _licenses
+_external_data:
+  previous: .copier-answers.yml
+migrating_release:
+  type: bool
+  when: false
+  default: "{{ _copier_conf.overwrite and not _copier_conf.data and _external_data.previous.get('_commit') == 'v0.1.0' }}"
 _skip_if_exists:
+  # During the one-time migration, keep locally released versions intact.
+  - "{% if migrating_release %}package.blood{% endif %}"
   - LICENSE
   - pkg/*/LICENSE
   - package.lock
@@ -15,7 +23,6 @@ _skip_if_exists:
   - CONTRIBUTORS.md
   - CHANGELOG.md
   - version.txt
-  - .release-please-manifest.json
 
 project_name:
   type: str

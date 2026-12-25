@@ -104,15 +104,9 @@ expect_failure 'Libraries have no binary' "$source_repo/setup.sh" "$tmp/bad-lib"
     --data project_type=library --data distribute=true
 expect_failure 'Refusing to overwrite' "$source_repo/setup.sh" "$tmp/sample-cli"
 
-# Some hosts run JavaScript tests separately. Only the template's CI and
-# explicit local opt-in need Node/npm. Generated Blood projects do not.
-if [[ ${CHECK_RELEASE_ENGINE:-0} == 1 ]]; then
-    if [[ -z ${RELEASE_ENGINE_MODULES:-} ]]; then
-        npm install --prefix "$tmp/engine" --ignore-scripts --no-save --no-audit --no-fund release-please@17.13.1
-        RELEASE_ENGINE_MODULES=$tmp/engine/node_modules
-    fi
-    NODE_PATH="$RELEASE_ENGINE_MODULES" node tests/release.cjs "$tmp/sample-cli" "$tmp/workspace-lib"
-fi
+# The common lifecycle tests and Blood-specific metadata checks both run offline.
+ruby tests/release.rb "$tmp/sample-cli"
+ruby tests/package-release.rb "$tmp/sample-cli" "$tmp/workspace-lib"
 
 # Simulate a remote source entirely offline by restricting Git to a file
 # transport and redirecting that one fixture URL to a local repository.
@@ -143,14 +137,18 @@ jq -e '.packageRules[] | select(.matchManagers == ["copier"]) | .enabled == fals
 cd "$tmp/sample-cli"
 BLOOD_SKILL_EXAMPLES=1 bash "$root/tests/skills.sh" "$PWD"
 
-# Simulate the reviewed files of the first release, then a later change.
-expect_failure 'first release PR' mise run release:preview -- --verify v0.1.0
-printf '{".": "0.1.0"}\n' >.release-please-manifest.json
-printf '# Changelog\n\n## 0.1.0\n\nInitial release.\n' >CHANGELOG.md
+# First release with an explicit minor choice. Verify a later entry survives upgrades.
+test ! -e .release-please-manifest.json
+test ! -e release-please-config.json
+mkdir -p .changesets
+printf '%s\n' '---' 'type: feature' 'breaking: false' '---' '' 'Introduce the greeting CLI.' > .changesets/initial.md
+snapshot . "feat: greeting"
+ruby .github/release/release.rb prepare minor
 snapshot . "chore: release 0.1.0"
 mise run release:preview -- --verify v0.1.0
-expect_failure 'does not match' mise run release:preview -- --verify v0.2.0
+expect_failure 'mismatch' mise run release:preview -- --verify v0.2.0
 git tag v0.1.0
+printf '%s\n' '---' 'type: fix' 'breaking: false' '---' '' 'Improve the project defaults.' > .changesets/defaults.md
 printf '\n// Local change\n' >>src/main.blood
 printf '\nProject-only instruction\n' >>AGENTS.md
 printf '\n/local-cache/\n' >>.gitignore
@@ -158,8 +156,8 @@ printf '\nProject attribution\n' >>LICENSE
 expect_failure 'clean working tree' mise run setup:update
 snapshot . "feat: customize project"
 mise run release:preview >"$tmp/preview"
-grep -Fq 'feat: customize project' "$tmp/preview"
-if grep -Fq 'feat: initial project' "$tmp/preview"; then exit 1; fi
+grep -Fq 'Improve the project defaults.' "$tmp/preview"
+if grep -Fq 'Introduce the greeting CLI.' "$tmp/preview"; then exit 1; fi
 test -z "$(git status --porcelain)"
 
 awk '{print} /<!-- BEGIN MANAGED blood-agentic-setup -->/ {print "Updated shared instruction"}' \
@@ -177,7 +175,7 @@ grep -qx 'Project-only instruction' AGENTS.md
 grep -qx 'Updated shared instruction' AGENTS.md
 grep -qx '/local-cache/' .gitignore
 grep -qx '// Local change' src/main.blood
-git diff --exit-code HEAD -- LICENSE version.txt .release-please-manifest.json CHANGELOG.md
+git diff --exit-code HEAD -- LICENSE version.txt package.blood package.lock .changesets/defaults.md CHANGELOG.md
 grep -qx 'New release file' .agents/revision.txt
 snapshot . "chore: update project template"
 mise run setup:update

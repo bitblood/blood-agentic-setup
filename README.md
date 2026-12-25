@@ -75,7 +75,7 @@ tarball's absolute path before running setup. For an offline run, also set
 | `mise run check` and `mise run lint` | Check the project and apply the naming lexicon to owned code |
 | `mise run gate` | Check, lint and run the complete suite. CLI projects also produce a development binary |
 | `mise run build` | Build an optimized CLI executable at `dist/<project_name>` |
-| `mise run release:preview` | Check versions and preview candidate commits using jq |
+| `mise run release:preview` | Check package metadata and read pending notes with Ruby 2.6+ |
 | `mise run contributors:update` | Refresh [contributor credits](docs/contributors.md) with Git and Ruby |
 
 The local daemon starts when `check` or `build` needs it. Use
@@ -187,11 +187,25 @@ to create pull requests. Follow the [automation guide](docs/automation.md)
 and [contributors guide](docs/contributors.md) to enable either independently.
 The release workflow targets the generated package, including in a workspace.
 
+## Choose a version on the release PR
+
+Feature and fix PRs add [changesets](template/.changesets/README.md) with a type,
+a breaking-change flag and a user-facing note. `mise run release:preview`
+groups the pending notes without suggesting a version.
+
+Set `ENABLE_RELEASES=true` to maintain a rolling **Release** PR. Require the
+`release-selection` status and Blood checks in GitHub branch rules before merging.
+The PR stays versionless until a maintainer selects exactly one label,
+`release:patch`, `release:minor` or `release:major`. New changes preserve
+the selection. Changing the label recomputes from the latest published
+stable tag. Removing it restores the unversioned notes. Merging the selected
+PR triggers verification, then a GitHub Release with the matching package tag.
+See [release setup and migration](docs/automation.md#release-pr) for the full flow.
+
 ## Test this template
 
 Run these checks before tagging a new template release. The integration suite
-also needs jq, Ruby and actionlint. Set `CHECK_RELEASE_ENGINE=1` to exercise
-the pinned Release Please engine with npm available.
+also needs jq, Ruby 2.6+ and actionlint.
 
 ```sh
 bash tests/skills.sh

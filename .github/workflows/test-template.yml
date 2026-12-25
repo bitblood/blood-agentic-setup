@@ -23,8 +23,6 @@ jobs:
           cache: false
           install: false
       - name: Test generated projects and template upgrades
-        env:
-          CHECK_RELEASE_ENGINE: "1"
         run: mise exec github:rhysd/actionlint@1.7.12 -- bash tests/template.sh
       - name: Consume tagged Blood packages
         run: bash tests/consumer.sh

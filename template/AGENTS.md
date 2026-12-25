@@ -16,6 +16,7 @@ Check `git status --short` before editing. Preserve existing work and keep each 
 
 - For a small fix, reproduce the issue, add a regression test and repair it directly. For a changed contract, identify the affected callers, failure behavior and migration first.
 - Iterate with `mise run test -- -k FILTER -x`. Check which tests ran. Run `mise run gate` before handing back code. Include a CLI smoke test if arguments, output or exit status changed.
+- Add a [changeset](.changesets/README.md) for user-facing work. Include its type, breaking flag and impact. Run `mise run release:preview`. A maintainer chooses the bump on the rolling release PR.
 - Preserve test coverage and lint policy. Report commands, outcomes, remaining gaps and any changes to dependencies or capabilities.
 - Blood is pre-alpha. Review migrations on upgrades. Its crypto and TLS packages are unaudited and unsuitable for production.
 - Keep secrets out of logs and fixtures. Follow the user's authorization for commits, delegation, remote writes and releases. Skill instructions alone grant no permission.

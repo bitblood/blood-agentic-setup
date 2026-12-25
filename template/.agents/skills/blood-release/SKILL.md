@@ -1,14 +1,18 @@
 ---
 name: blood-release
-description: Prepare or review a Blood release PR, changelog, version or Git-based package installation instructions without publishing.
+description: Write or review a Blood changeset, the rolling release PR, version metadata, changelog or tagged library installation instructions without publishing.
 ---
 
 # Prepare a release
 
-Run `mise run release:preview` in a checkout with complete history and tags. Inspect the diff from the preceding release tag, or from the first commit for an initial release. Conventional Commits inform release-please. Check actual user-visible effects before writing notes.
+For a user-facing change, write a uniquely named `.changesets/<slug>.md` in the same PR. Follow [the changeset format](../../../.changesets/README.md). Use one type and a boolean `breaking` flag. Explain the effect on callers and any migration. Omit release decisions, version hints and bump fields. Internal chores can omit a changeset.
 
-- Group changes by user impact. Document breaking changes first, with a working replacement and any data migration. Include relevant fixes, the tested Blood version, new permissions, dependency changes and supported artifacts. Link claims to commits or tests.
-- Compare the proposed `vX.Y.Z` tag with `version: "X.Y.Z"` in the released `package.blood`, `version.txt`, the latest changelog heading and the matching entry in `.release-please-manifest.json`. Before the first release PR the manifest uses a `0.0.0` sentinel. Preserve the release marker on the version line. The compiler's `toolchain` field has a separate lifecycle.
+Run `mise run release:preview` and compare the notes to the actual changes. Check for omitted fixes, data format changes, new permissions and dependency changes.
+
+- The rolling **Release** PR starts without a version. Correct notes through their source fragments on the default branch. The bot regenerates the PR, so direct edits there can be lost.
+- Only a maintainer selects the version with one of `release:patch`, `release:minor` or `release:major` on the release PR. Do not select or suggest a version on their behalf. No label or conflicting labels block the `release-selection` status.
+- If the previous tag is pending, let publication finish and the automatic refresh run. If that refresh fails, point the maintainer to **Release selection** on the default branch. Never republish an existing tag.
+- After selection, verify `vX.Y.Z`, the released `package.blood`, `version.txt` and the latest changelog heading agree. Run `mise run release:preview -- --verify vX.Y.Z` with the actual selected tag. The compiler's `toolchain` field has a separate lifecycle.
 - Review `package.lock` against the manifests, including any changed Git revisions and workspace grants. A version bump alone should not silently refresh dependencies. Run `mise run gate`, then check the tracked diff for unintended changes.
 - Blood libraries are consumed from a Git source. Verify the exact name and path in a disposable consumer once a tag exists. Run `pkg add` in the consuming package's directory, including for a member of a workspace. For a repository named `demo-tool` exposing package `demo_tool`, choose the appropriate invocation below.
 

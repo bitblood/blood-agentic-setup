@@ -11,13 +11,9 @@ tags immutable and issue a new version for corrections.
   differences, migration notes and archives](https://github.com/anomalyco/blood/blob/v0.0.22/docs/releasing.md)
   before publishing. The compiler itself and individual apps have different
   release processes.
-- [Google's Release Please action](https://github.com/googleapis/release-please-action/blob/main/.github/workflows/release-please.yaml)
-  uses its own automation. Its [changelog](https://github.com/googleapis/release-please-action/blob/main/CHANGELOG.md)
-  records versions and changes. The workflow below uses the same release PR
-  model and a Blood manifest updater.
-- [Release-plz](https://release-plz.dev/docs/config#the-release_always-field)
-  offers a similar approach for Cargo projects. The Blood template follows
-  Git distribution and has no registry publishing step.
+- [Changesets](https://github.com/changesets/changesets) records each
+  user-facing change alongside its implementation. This template keeps
+  version decisions on the release PR so maintainers can review the whole batch.
 
 ## CI and distribution of shared changes
 
@@ -52,72 +48,121 @@ template tags immutable and separate from the product's tags.
   toolchain pin in the root manifest, checksums and compiler-specific guidance
   together. Recheck `.Blood` dependencies and capability ceilings.
 
-## Changelog and version policy
+## Release PR
 
 One release stream covers the starter package, at the root or in its workspace
-directory. The repository tag captures the entire Git tree. Decide how to
-version additional independently released members before adding them to the
-release configuration.
+directory. Its Git tag captures the entire repository. Additional independently
+versioned members need separate release configuration.
 
-Use Conventional Commit subjects on the default branch. For squash merges
-choose a PR title that describes the user-visible change. State what breaks
-and how to migrate in a `BREAKING CHANGE:` footer.
+### Write the note in a feature or fix PR
 
-| Commits since the previous tag | During 0.x | From 1.0 |
-| --- | --- | --- |
-| `fix:` or `perf:` | Patch | Patch |
-| `feat:` | Patch | Minor |
-| A breaking change such as `feat!:` | Minor | Major |
-| Only `chore(contributors):` updates | No release PR | No release PR |
+Add one Markdown file per user-facing change, such as `.changesets/better-help.md`.
 
-The first proposed release is `v0.1.0`. The starter's `package.blood` and
-`version.txt` start at `0.1.0`. The zero in `.release-please-manifest.json`
-means that no version has shipped. Release Please creates `CHANGELOG.md` on
-the first release PR. Each later PR updates the changelog and all three version
-records together. Its [generic updater](https://github.com/googleapis/release-please/blob/main/docs/customizing.md#updating-arbitrary-files)
-recognizes the trailing `// x-release-please-version` comment. Keep it on
-the version line only. The compiler pin, permissions and dependency lock
-are independent of this version.
+```markdown
+---
+type: feature
+breaking: false
+---
 
-A local preview needs Git history, tags and jq. Run `mise run release:preview`
-to check the records and see candidate commits. Release Please computes the
-actual version and notes from GitHub history. For a planned 1.0 launch,
-review the explicit [Release-As override](https://github.com/googleapis/release-please#how-do-i-change-the-version-number)
-in a dedicated commit.
+Show a usage example when the caller requests help.
+```
 
-## Enable the review and publication workflow
+[The format](../template/.changesets/README.md) allows a type and breaking flag.
+Include migration instructions for a breaking change. No fragment chooses a
+version. Grouping and version selection are independent. Internal refactors
+and contributor credit updates can omit a changeset.
 
-1. Allow GitHub Actions to create pull requests. Protect the default branch
-   and require review. Set the repository Actions variable `ENABLE_RELEASES`
-   to `true`. Leave it unset for local development or manual releases.
-2. On each verified default-branch push, Release Please looks for a merged
-   release PR and prepares or refreshes the next PR when needed.
-   [GitHub requires approval](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)
-   to run checks on PRs opened or updated by `GITHUB_TOKEN`. A scoped GitHub
-   App installation token is an option if the team needs hands-free checks.
-   The built-in token also suppresses follow-on tag workflows. This workflow
-   completes the release within the same run.
-3. Review the version, migration guidance, compiler compatibility, dependency
-   pins, permission changes and any altered data formats. The `blood-release`
-   skill can help compare the actual diff with the notes. Release Please reads
-   GitHub release notes from the PR body. Keep that body consistent with the
-   reviewed `CHANGELOG.md` and retain the generated release metadata.
-4. Merge the reviewed release PR. The next verified push stages a draft.
-   A separate read-only job checks out its exact commit and validates the
-   proposed tag, manifest, changelog and gate. For `distribute=true` it
-   builds native Linux x86-64 and Apple Silicon macOS archives for the starter
-   CLI. The publication job verifies the draft and target, checks for tag
-   collisions, attaches any archives and `SHA256SUMS.txt`, publishes the
-   draft and checks the final tag's commit. The release notes include the
-   tested Blood version and an installation command for libraries.
-5. On a failed verification, inspect the draft before starting another
-   release. Rerun failed jobs for a transient failure. For code changes,
-   resolve the draft and release labels with a maintainer before proposing a
-   corrected release. Never move a published tag to another commit.
+Use Ruby 2.6+ and `mise run release:preview` to read the notes without editing
+the project. `mise run release:preview -- --check` validates the files and
+package metadata. CI runs this check on pull requests, then checks the code.
 
-Use `ENABLE_CONTRIBUTORS=true` separately to propose [credit updates](contributors.md).
-Contributor PRs touch only `CONTRIBUTORS.md`. The conventional
-`chore(contributors):` subject keeps that bookkeeping out of release notes.
+### Set up GitHub
+
+1. Allow GitHub Actions to create pull requests. Set the repository or
+   organization Actions variable `ENABLE_RELEASES` to `true`. Keep it unset
+   for local projects. The workflow manages the branch `release/next` and
+   creates the three labels. Allow Actions to update that branch and create
+   tags and releases. The bot needs to replace its own commit on `release/next`
+   when the selected label or default branch changes. Keep that branch free
+   of manual edits and rules preventing the bot from updating it. Review
+   automation scripts on the default branch.
+2. On the default branch, [require pull requests and passing checks](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches),
+   including the commit status `release-selection` and Blood CI
+   (`checks / verify`). Require the branch to be up to date before merging.
+   Without branch protection GitHub can allow an early merge. The publication
+   job independently rejects an invalid release. Allow the status to run once
+   before adding it to the required checks. Remove that requirement before
+   disabling automation.
+3. [GitHub can require approval](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)
+   to run CI on PRs opened or updated by `GITHUB_TOKEN`. Approve the latest
+   run if prompted. The selection check posts directly on the generated
+   commit. Manual dispatch of **Release selection** refreshes the PR from the
+   default branch. Manual runs cannot publish.
+4. Set `ENABLE_CONTRIBUTORS=true` separately to propose [credit updates](contributors.md).
+   These PRs change only `CONTRIBUTORS.md`.
+
+### Select the version and release
+
+- A default-branch push with pending changesets creates or updates one
+  **Release** PR. Its `CHANGELOG.md` initially has an **Unreleased** section.
+  Keep corrections in the source changesets on the default branch. The bot
+  rebuilds its managed branch on each refresh.
+- A human maintainer with repository write, maintain or admin access selects one label on
+  that PR. `release:patch`, `release:minor` and `release:major` increment
+  the matching component of the highest stable `vX.Y.Z` tag reachable on
+  the default branch. The first release starts from `0.0.0`, independent
+  of the starter manifest's placeholder. Nobody needs to edit version files.
+  The bot checks the label event and the maintainer's current permission.
+  A read-only or triage user and a bot cannot authorize a release. If verification
+  fails, a maintainer can remove and reapply the label before merging.
+- Removing the label or applying conflicting labels restores the unversioned
+  draft and blocks the required status. New changes preserve a valid selection.
+  A new choice always starts from the published baseline. Review the refreshed
+  PR, particularly breaking changes, data formats, compiler compatibility,
+  dependency pins and permission changes. The selected PR consumes the
+  changesets and records the same version in the changelog, `version.txt`
+  and the starter's `package.blood`. Compiler pins and `package.lock` stay intact.
+- Merge the checked release PR. After the default-branch gate passes, the
+  publication job checks the exact merge, branch, selection and generated
+  files against the preceding commit. An ordinary merge cannot publish.
+  The selected release runs the Blood gate again on the verified SHA.
+  With `distribute=true` both Linux x86-64 and Apple Silicon macOS archives
+  must build. Only then does the workflow [create the release](https://cli.github.com/manual/gh_release_create)
+  at that SHA, with reviewed notes, compiler version, library installation
+  instructions where applicable, and binary checksums where applicable.
+- For a transient failure inspect existing releases and tags before rerunning
+  the failed job on the same commit. If GitHub has not associated the merge
+  with its PR yet, the job retries briefly. If the association remains missing,
+  confirm the merge and rerun the original Blood CI workflow for its SHA.
+  Starting a new manual check cannot publish. Resolve any draft or occupied tag with a
+  maintainer. Never move a published tag. Each new release needs a fresh choice.
+
+### Overlapping merges and label changes
+
+GitHub [may replace pending refreshes](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency).
+Each refresh reads the latest default branch and the current labels. The
+publication workflow runs separately for each push SHA. A feature push while
+a release is building cannot cancel that release or add new code to its tag.
+
+A new **Release** PR can collect notes during publication. If a maintainer
+labels it before the previous tag exists, `release-selection` blocks the
+new version. After verifying the published tag points to the merged SHA,
+the workflow [dispatches a refresh](https://docs.github.com/en/rest/repos/repos#create-a-repository-dispatch-event)
+using its existing contents permission. The next PR then uses the published
+version as its baseline. If the dispatch fails, the release stays published
+and the job reports a warning. Run **Release selection** on the default branch
+or remove and reapply the label on the next PR. Avoid rerunning publication
+for a tag that already exists.
+
+### Upgrade from the original template
+
+Before switching, finish or close any open Release Please PR and check existing
+tags. Carry pending user-facing notes into changesets explicitly. A clean
+`mise run setup:update` migrates the workflows, removes the Release Please
+configuration and preserves the package version, lockfile and previous changelog.
+A legacy version comment in `package.blood` is harmless. The first selected
+release removes it while preserving other manifest content. Refresh local
+README instructions as needed because that file belongs to each project.
 
 ## Install from a specific release
 
@@ -142,11 +187,10 @@ with real local Git tags and an offline lock replay.
 ## Verify the automation locally
 
 From the setup repository, run the following with Bash, Git, Clang, Ruby, jq,
-mise, uvx and Node.js with npm. Node is only needed for the optional test of
-the exact Release Please engine. CI enables that test.
+mise and uvx.
 
 ```sh
-CHECK_RELEASE_ENGINE=1 mise exec github:rhysd/actionlint@1.7.12 -- bash tests/template.sh
+mise exec github:rhysd/actionlint@1.7.12 -- bash tests/template.sh
 bash tests/consumer.sh
 ```
 

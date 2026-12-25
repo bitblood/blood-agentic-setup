@@ -84,8 +84,21 @@ a committed `.copier-answers.yml` and [uvx](https://docs.astral.sh/uv/) are
 required for `mise run setup:update`. Review the resulting changes before committing.
 Keep the recorded template source available.
 
-`mise run release:preview` uses jq to validate release metadata and summarize
-pending commits. Hosted releases require explicit configuration.
+## Release
+
+Add [a changeset](.changesets/README.md) for a user-facing change.
+Run `mise run release:preview` with Ruby 2.6+ to read the pending notes.
+The **Release** PR accumulates those entries without choosing a version.
+
+To enable automation, allow GitHub Actions to create pull requests and set
+`ENABLE_RELEASES=true`. Require the `release-selection` status and passing
+Blood checks on the default branch. A maintainer chooses one label on the
+release PR, `release:patch`, `release:minor` or `release:major`. Review the
+new files and merge to release. Only a verified merge can publish a tag.
+A new selection waits for any previous release tag. The bot refreshes
+the next PR after publication. If a refresh fails, run **Release selection**
+on the default branch after confirming the preceding tag exists.
+
 See [CONTRIBUTORS.md](CONTRIBUTORS.md) for project credits.
 Use `mise run contributors:update` to refresh credits locally with Git and Ruby.
 {% if project_license == "Apache-2.0" %}

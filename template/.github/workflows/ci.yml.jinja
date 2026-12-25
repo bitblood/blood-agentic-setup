@@ -29,8 +29,8 @@ jobs:
       vars.ENABLE_RELEASES == 'true'
     permissions:
       contents: write
-      issues: write
-      pull-requests: write
+      statuses: read
+      pull-requests: read
     uses: {{ workflow('release') }}
     with:
       binary: "{{ project_name if distribute else '' }}"

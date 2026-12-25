@@ -1,0 +1,78 @@
+name: Release selection
+
+on:
+  push:
+    branches: ['**']
+  # GitHub's approval-required exception for bot-created PRs covers
+  # pull_request, including the repository's contributor updates.
+  pull_request:
+    types: [opened, reopened, synchronize]
+  pull_request_target:
+    types: [opened, reopened, synchronize, labeled, unlabeled]
+  repository_dispatch:
+    types: [release-published]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ordinary:
+    # A branch-wide required status must also be present on feature PRs.
+    if: >-
+      vars.ENABLE_RELEASES == 'true' &&
+      (github.event_name == 'pull_request_target' ||
+       (github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.user.login == 'github-actions[bot]')) &&
+      github.event.pull_request.base.ref == github.event.repository.default_branch &&
+      github.event.pull_request.head.ref != 'release/next'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+      statuses: write
+    steps:
+      - name: Exempt ordinary PRs without overwriting a pending release decision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          release_head=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:release/next" --jq '.[0].head.sha // ""')
+          if [[ "$release_head" != "$HEAD_SHA" ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" --silent \
+              -f context=release-selection -f state=success -f description='Ordinary pull request'
+          fi
+
+  refresh:
+    if: >-
+      vars.ENABLE_RELEASES == 'true' &&
+      (github.event_name == 'repository_dispatch' ||
+       ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+        github.ref_type == 'branch' &&
+        github.ref_name == github.event.repository.default_branch) ||
+       (github.event_name == 'pull_request_target' &&
+        github.event.pull_request.base.ref == github.event.repository.default_branch &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.head.ref == 'release/next' &&
+        github.event.pull_request.user.login == 'github-actions[bot]'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: release-selection-${{ github.repository }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: write
+      statuses: write
+    steps:
+      # pull_request_target runs with write permissions. Only run trusted base
+      # files. The PR supplies labels via the API, never scripts or commands.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Rebuild the release PR from the latest default branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ruby .github/release/release.rb sync

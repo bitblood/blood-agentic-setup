@@ -42,22 +42,6 @@ mise run dev Ada # run the current code without a build
 The gate also builds `dist/{{ package_name }}`. To try it from other folders, link it once: `ln -s "$PWD/dist/{{ package_name }}" ~/.local/bin/`. Then `mise run build` updates it.
 {% endif %}
 Add your own commands to `mise.toml`. Coding agents start from [AGENTS.md](AGENTS.md).
-
-## Release
-
-Once: allow GitHub Actions to create pull requests (Settings > Actions > General, first in the organization, then in the repository). Then require the `gate` check on the default branch.
-
-After that, a release PR lists every merged PR since the last version. Add `release:patch`, `release:minor` or `release:major` to choose the version, then merge it to publish. PR titles become the release notes; edit a title to correct its line. To turn releases off, run `gh workflow disable release.yml`.
-{% if project_type == 'cli' and not release_cli %}
-To publish downloads and an installer too, run `uvx copier update` and choose the systems. Each release then shows its install command.
-{% endif %}
-## Update from the template
-
-```sh
-uvx copier update --defaults
-```
-
-This changes the shared skills, workflows and `AGENTS.md`. It never touches your code, README, manifests, `mise.toml`, `bandage.toml` or `blood-lint.json`.
 {% if project_license == "Apache-2.0" %}
 ## License
 

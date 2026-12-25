@@ -19,10 +19,6 @@ Report problems by impact, each with file, line, the input that triggers it and 
 
 ## Write the PR
 
-The title becomes the line in the release notes. There are no changeset files.
-
-- **Title:** say what changed for the user. "Add CSV export", not "refactor writer".
-- **Breaking change:** start the title with `Breaking:`, and show the old and the new use in the description.
-- **One PR per change** a user would notice. Each PR gets one line.
+- **Title:** what changes, in a few words. "Add CSV export", not "refactor writer".
 - **Description:** the reason, a before/after example, the checks you ran and who is affected.
-- **Version:** suggest `release:patch` for a fix, `release:minor` for a feature or `release:major` for a breaking change, and say why. Add the label to the release PR only when asked.
+- **Breaking change:** start the title with `Breaking:` and show the old and the new use, so it is not missed in the next release.

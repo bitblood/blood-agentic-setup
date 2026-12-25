@@ -23,15 +23,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - run: bash .github/release.sh check
       - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
       - run: mise exec -- blood pkg fetch
       - run: mise run gate
 
   # The one check branch rules require. It passes only if both platforms pass.
   gate:
-    # On the release PR only release.sh may report `gate`, once a version is chosen.
-    name: ${{ github.head_ref == 'release/next' && 'tests' || 'gate' }}
     needs: linux
     if: always()
     runs-on: ubuntu-24.04

@@ -1,25 +1,21 @@
 name: Release
 
-# Keeps one release PR open. A maintainer labels it release:patch,
-# release:minor or release:major, then merges it to publish.
-# To turn releases off: gh workflow disable release.yml
-# Forks do not release. If this project is a fork, remove the two fork conditions.
+# Merging releases/v1.2.0.md publishes v1.2.0 with that text. If that fails,
+# the next merge tries again. A published version is never published twice.
+# Forks do not release. If this project is a fork, remove the fork condition.
 on:
   push:
     branches: [main, master, trunk]
-  pull_request:
-    types: [labeled, unlabeled]
-  workflow_dispatch:
 
 permissions: {}
+concurrency: release
 {% raw %}
 jobs:
   version:
-    if: github.event_name == 'push' && !github.event.repository.fork
+    if: ${{ !github.event.repository.fork }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-      pull-requests: read
     outputs:
       tag: ${{ steps.version.outputs.tag }}
     steps:
@@ -28,9 +24,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - id: version
-        run: bash .github/release.sh version
-        env:
-          GH_TOKEN: ${{ github.token }}
+        run: bash .github/release.sh check
 
   build:
     needs: version
@@ -81,7 +75,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
 {%- endraw %}
 {%- if release_cli %}
@@ -95,30 +88,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
-
-  # Runs after publishing, so the next PR starts from the new version.
-  pull-request:
-    needs: [version, publish]
-    if: >-
-      !cancelled() && !failure() && !github.event.repository.fork &&
-      (github.event_name != 'pull_request' ||
-       (startsWith(github.event.label.name, 'release:') &&
-        github.event.pull_request.head.ref == 'release/next' &&
-        github.event.pull_request.head.repo.full_name == github.repository))
-    runs-on: ubuntu-24.04
-    concurrency: release-pull-request
-    permissions:
-      contents: write
-      pull-requests: write
-      issues: write
-      statuses: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.repository.default_branch }}
-          fetch-depth: 0
-      - run: bash .github/release.sh pr
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BASE: ${{ github.event.repository.default_branch }}
 {% endraw -%}

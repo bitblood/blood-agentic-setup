@@ -1,109 +1,46 @@
 #!/usr/bin/env bash
-# Used by workflows/release.yml: release.sh pr | version | publish TAG
+# Merging releases/v1.2.0.md publishes v1.2.0 with that text.
+#   release.sh check         find the new version, or explain what is wrong
+#   release.sh publish TAG   create the release
 set -euo pipefail
+shopt -s nullglob
 
-manifest={{ member_path ~ '/' if member_path }}package.blood
-branch=release/next
-repo=$GITHUB_REPOSITORY
-last=$(git tag --list 'v*' --sort=-v:refname | grep -Em1 '^v[0-9]+\.[0-9]+\.[0-9]+$' || true)
-
-# The version a label selects, or nothing without exactly one release label.
-next_version() {
-    local major minor patch
-    IFS=. read -r major minor patch <<<"${last#v}"
-    case $1 in
-        release:major) echo "$((major + 1)).0.0" ;;
-        release:minor) echo "$((major)).$((minor + 1)).0" ;;
-        release:patch) echo "$((major)).$((minor)).$((patch + 1))" ;;
-    esac
-}
-
-# GitHub lists the merged PRs and their authors. Leave out the release PRs
-# and the first-time list, which would name the bot.
-notes() { # TAG COMMIT
-    gh api "repos/$repo/releases/generate-notes" -f tag_name="$1" -f target_commitish="$2" \
-        ${last:+-f previous_tag_name="$last"} --jq .body | sed -e '/ by @github-actions/d' -e '/^## New Contributors/,/^$/d'
-}
-
-# Report the `gate` check, which branch rules require before a merge.
-# The bot's commits do not start CI. Publishing runs the real gate again.
-status() { # COMMIT STATE DESCRIPTION
-    gh api "repos/$repo/statuses/$1" --silent -f context=gate -f state="$2" -f description="$3"
-}
+fail() { echo "::error::$*"; exit 1; }
 
 case ${1:-} in
-pr)
-    if [[ -n $last && $(git rev-list --count "$last..HEAD") == 0 ]]; then
-        echo "Nothing new since $last."
-        exit
-    fi
-    for bump in patch minor major; do
-        gh label create "release:$bump" --force --description "Release a $bump version"
+check)
+    last=$(git tag --list 'v*' --sort=-v:refname | grep -Em1 '^v[0-9]+\.[0-9]+\.[0-9]+$' || true)
+    new=
+    for file in releases/*.md; do
+        tag=$(basename "$file" .md)
+        [[ $tag != README ]] || continue
+        [[ $tag =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || fail "$file needs a name like releases/v1.2.0.md."
+        if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then continue; fi
+        grep -q '[^[:space:]]' "$file" || fail "$file is empty. Write what changed for users."
+        [[ -z $new ]] || fail "Release one version at a time: $new or $tag."
+        new=$tag
     done
-    open=$(gh api "repos/$repo/pulls?state=open&base=$BASE&head=${repo%%/*}:$branch" --jq '.[0] // empty')
-    [[ -z $open ]] || status "$(jq -r .head.sha <<<"$open")" pending 'Updating the release PR'
-    label=$(jq -r '[.labels[].name | select(startswith("release:"))] | join(" ")' <<<"$open")
-    version=$(next_version "$label")
-    if [[ -n $version ]]; then
-        title="Release v$version"
-        help="Merge this PR to publish v$version."
-        sed -E "s/^(    version: )\"[^\"]*\"/\1\"$version\"/" "$manifest" >"$manifest.tmp"
-        mv "$manifest.tmp" "$manifest"
-    else
-        title='Release: choose a version'
-        help='Add one label: `release:patch`, `release:minor` or `release:major`. Merging without one publishes nothing.'
+    [[ -n $new ]] || { echo "Nothing to release. The last version is ${last:-none}."; exit; }
+    if [[ -n $last && $(printf '%s\n' "$last" "$new" | sort -V | tail -1) != "$new" ]]; then
+        fail "releases/$new.md must be higher than the last version, $last."
     fi
-    body=$(printf '%s\n\n%s\n' "$help" "$(notes "v${version:-next}" "$(git rev-parse HEAD)")")
-    git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-        commit -q --allow-empty -am "$title"
-    git push -q --force origin "HEAD:refs/heads/$branch"
-    if [[ -n $open ]]; then
-        gh api -X PATCH "repos/$repo/pulls/$(jq .number <<<"$open")" --silent -f title="$title" -f body="$body"
-    else
-        if ! error=$(gh pr create --head "$branch" --base "$BASE" --title "$title" --body "$body" 2>&1); then
-            [[ $error == *'not permitted to create'* ]] || { echo "$error" >&2; exit 1; }
-            echo "::warning title=Releases are not set up::Allow GitHub Actions to create pull requests in https://github.com/$repo/settings/actions (first in the organization, if there is one), then run this workflow again. To turn releases off, run: gh workflow disable release.yml"
-            exit
-        fi
-    fi
-    if [[ -n $version ]]; then
-        status "$(git rev-parse HEAD)" success "v$version is ready. The gate runs again before publishing"
-    else
-        status "$(git rev-parse HEAD)" pending 'Add one release label'
-    fi
-    ;;
-version)
-    # GitHub can take a moment to connect a merge to its PR.
-    for wait in 5 10 0; do
-        merged=$(gh api "repos/$repo/commits/$GITHUB_SHA/pulls" --jq \
-            ".[] | select(.head.ref == \"$branch\" and .head.repo.full_name == \"$repo\" and .merge_commit_sha == \"$GITHUB_SHA\")")
-        [[ -z $merged ]] && git log -1 --format=%B | grep -Eq "$branch|^Release" || break
-        sleep "$wait"
-    done
-    [[ -n $merged ]] || { echo 'Not a release.'; exit; }
-    label=$(jq -r '[.labels[].name | select(startswith("release:"))] | join(" ")' <<<"$merged")
-    version=$(next_version "$label")
-    [[ -n $version ]] || { echo 'Merged without one release label. Nothing to publish.'; exit; }
-    if ! grep -Eq "^    version: \"$version\"" "$manifest"; then
-        echo "::error::$label means v$version, but $manifest has another version. The PR was merged before it was refreshed."
-        exit 1
-    fi
-    echo "tag=v$version" >>"$GITHUB_OUTPUT"
+    echo "Merging releases $new. The last version is ${last:-none}."
+    [[ -z ${GITHUB_OUTPUT:-} ]] || echo "tag=$new" >>"$GITHUB_OUTPUT"
     ;;
 publish)
 {%- if release_cli %}
-    sed "s|^repo=.*|repo=$repo|" install.sh >dist/install.sh
+    sed "s|^repo=.*|repo=$GITHUB_REPOSITORY|" install.sh >dist/install.sh
     (cd dist && shasum -a 256 *.tar.gz >SHA256SUMS.txt)
 {%- endif %}
     {
 {%- if release_cli %}
         # Downloads from a private repository need a login, which install.sh does not have.
-        [[ $(gh api "repos/$repo" --jq .private) == true ]] ||
-            printf '## Install\n\n```sh\ncurl -fsSL https://github.com/%s/releases/latest/download/install.sh | sh\n```\n\n' "$repo"
+        [[ $(gh api "repos/$GITHUB_REPOSITORY" --jq .private) == true ]] ||
+            printf '## Install\n\n```sh\ncurl -fsSL https://github.com/%s/releases/latest/download/install.sh | sh\n```\n\n' "$GITHUB_REPOSITORY"
 {%- endif %}
-        notes "$2" "$GITHUB_SHA"
-    } | gh release create "$2" --repo "$repo" --target "$GITHUB_SHA" \
+        cat "releases/$2.md"
+    } | gh release create "$2" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
         --title "$2" {% if release_cli %}dist/*.tar.gz dist/SHA256SUMS.txt dist/install.sh {% endif %}--notes-file -
     ;;
-*) echo 'Usage: release.sh pr | version | publish TAG' >&2; exit 2 ;;
+*) echo 'Usage: release.sh check | publish TAG' >&2; exit 2 ;;
 esac

@@ -1,6 +1,6 @@
 # Blood Agentic Setup
 
-A small template for Blood projects: tests, one check command, skills for any coding agent, and releases from a labeled PR.
+A small template for Blood projects: tests, one check command, skills for any coding agent, and releases from one file.
 
 ## Set up with a coding agent
 
@@ -27,7 +27,6 @@ Do the steps in order. Each ends with a check; stop and fix a failed check befor
 | License: `Apache-2.0`, or empty to add your own | `Apache-2.0` |
 | GitHub owner, a user or an organization (`github_owner`) | None, ask |
 | Private or public? On GitHub's free plan, branch rules work only for public repositories | `private` |
-| Releases from a labeled PR? | Yes |
 
 ### 2. Install the tools
 
@@ -79,36 +78,20 @@ git commit -m "feat: start"
 gh repo create "$REPO" "--$VISIBILITY" --source . --remote origin
 ```
 
-**Check:** `gh repo view "$REPO"` shows the repository. It is still empty; step 6 pushes.
+**Check:** `gh repo view "$REPO"` shows the repository. It is still empty; step 5 pushes.
 
-### 5. Allow releases
-
-Releases are on by default, and nothing is published until you merge a labeled release PR. GitHub only has to allow the workflow to open that PR.
-
-1. **Owner, only for an organization:** open `https://github.com/organizations/YOUR-ORG/settings/actions`. Under "Workflow permissions", turn on **Allow GitHub Actions to create and approve pull requests** and save. This allows every repository in the organization to use it.
-2. Turn on the same setting for this repository:
-
-```sh
-gh api -X PUT "repos/$REPO/actions/permissions/workflow" \
-  -f default_workflow_permissions=read -F can_approve_pull_request_reviews=true
-```
-
-**Check:** the command works. An error with "organization does not allow" means the owner has not done part 1 yet.
-
-If you don't want releases, run `gh workflow disable release.yml -R "$REPO"` after step 6 instead. Template updates keep it off.
-
-### 6. Push
+### 5. Push
 
 ```sh
 git push -u origin main
 gh run list -R "$REPO"
 ```
 
-**Check:** after about a minute, the CI run succeeds. `gh pr list -R "$REPO"` also shows "Release: choose a version". Leave that PR open until you want to release.
+**Check:** after about a minute, the CI run succeeds.
 
 If the push asks for a password, run `gh auth setup-git`. If it is refused because of a workflow file, run `gh auth refresh -s workflow`. Then push again.
 
-### 7. Protect the branch
+### 6. Protect the branch
 
 This allows changes only through pull requests, and only when `gate` is green. Run it after the first push.
 
@@ -146,11 +129,9 @@ The same settings in the browser, for anyone who prefers clicking:
 
 | Setting | Where | Value |
 | --- | --- | --- |
-| Actions may create PRs | Organization, then repository: Settings > Actions > General > Workflow permissions | On. Keep "Read repository contents" selected |
-| Releases | Repository: Actions > Release > ... > Disable workflow | Leave on, or disable it to turn releases off |
 | Branch protection | Repository: Settings > Rules > Rulesets > New branch ruleset | Active, on the default branch: require a pull request, and require the status check `gate` |
 
-No secrets or tokens are needed. The release labels are created automatically.
+This is the only setting. No secrets or tokens are needed.
 
 ### Next
 
@@ -179,11 +160,11 @@ Then:
 1. Merge each `.new` file into yours and delete it. Your agent can do this. For `mise.toml`, copy the tools and tasks you miss.
 2. Run `mise trust`, `mise run setup` and `mise run gate`. Existing code may have findings; fix them, or adjust `bandage.toml` and `blood-lint.json`.
 3. Commit on a branch and open a pull request. Remove older workflows that do the same as `ci.yml` or `release.yml`.
-4. Do steps [5](#5-allow-releases) and [7](#7-protect-the-branch) for the GitHub settings.
+4. Do step [6](#6-protect-the-branch) to protect the branch.
 
 **Check:** `git diff` shows only your merges, and the gate ends without an error.
 
-**Workspaces:** pass the CLI or library to release, such as `--data project_name=tool --data project_type=cli`. It must be in `apps/` or `pkg/`; otherwise setup tells you which paths to correct. **Releases** read `version: "0.1.0"` from `package.blood` and continue from your latest `v1.2.3` tag.
+**Workspaces:** pass the CLI or library to release, such as `--data project_name=tool --data project_type=cli`. It must be in `apps/` or `pkg/`; otherwise setup tells you which paths to correct. **Releases** continue from your latest `v1.2.3` tag. In `releases/`, only files named like `v1.2.0.md` and a `README.md` may exist.
 
 ## What you get
 
@@ -191,11 +172,11 @@ Then:
 | --- | --- |
 | `mise.toml` | Tool versions and every command |
 | `AGENTS.md`, `CLAUDE.md` | Rules for coding agents |
-| `.agents/skills/` | Plan, design, implement, debug, secure, document and review. `.claude/skills/` points to them |
+| `.agents/skills/` | Plan, design, implement, debug, secure, document, review and release. `.claude/skills/` points to them |
 | `bandage.toml`, `blood-lint.json` | Limits and lint rules |
 | `CODE_OF_CONDUCT.md` | The same one Blood uses. Change it as you like; updates keep your version |
 | `.github/workflows/ci.yml` | Runs `mise run gate` on every PR and merge, on Linux amd64 and arm64 |
-| `.github/workflows/release.yml`, `.github/release.sh` | The release PR |
+| `.github/workflows/release.yml`, `.github/release.sh` | Publish a version when you merge its [release file](#releases) |
 | `install.sh` | Installs your CLI. Only with `release_cli` |
 
 `mise run setup` downloads your dependencies and the [official Blood skill](https://github.com/anomalyco/blood/tree/dev/skills/blood) from its `dev` branch. Run it again for the newest version. It also installs a pre-commit hook, unless the project already has one.
@@ -247,24 +228,27 @@ Both are safe for your code. The next build is slower, and `blood test --failed`
 
 ## Releases
 
-They need the setting from [step 5](#5-allow-releases).
+**Add `releases/v1.2.0.md` and merge it.** The file name is the version, and the text is the release notes:
 
-1. After each merge, the release PR lists the merged PRs and their authors since the last version. Work pushed without a PR is not listed.
-2. A maintainer adds one label: `release:patch`, `release:minor` or `release:major`. The PR title shows the new version. New merges keep the label.
-3. Merge once `gate` is green. The gate runs again and the version is tagged and published. With [`release_cli`](#publish-a-cli), your CLI is built and attached.
+```md
+## Highlights
+- **Export to CSV:** run `hello-tools --csv Ada` to get a header and one row.
 
-Without the branch rule from [step 7](#7-protect-the-branch), merging without a label publishes nothing. Branches must be named `main`, `master` or `trunk`. Forks do not release.
+## Breaking changes
+- `greeting` returns `.None` for a blank name. Before, it returned an empty text.
+```
 
-### Release notes
+Or tell your agent "prepare a release". It reads what changed since the last version, suggests the number, writes the file and opens the PR.
 
-There are no changeset files. The title of each merged PR becomes one line, so write it for users: "Add CSV export", not "refactor writer". Start it with `Breaking:` when users must change something.
+1. The PR check fails when the file is empty, its name is not like `v1.2.0.md`, or the version is not higher than the last one.
+2. After the merge, the gate runs again. Then the version is tagged and published. With [`release_cli`](#publish-a-cli), your CLI is built and attached.
+3. Merges without a new release file publish nothing.
 
-| To change the notes | Edit |
-| --- | --- |
-| Before publishing | The title of the original PR, also after it is merged |
-| After publishing | The release: **Releases** > pencil icon, or `gh release edit v1.2.0 --notes-file notes.md` |
-
-Do not edit the text of the release PR. It is replaced after each merge or label change, and publishing does not use it.
+- **Nothing is added to your text,** except the install command of a public CLI with downloads.
+- **If a release fails,** nothing is published. Rerun the failed jobs, or merge a fix; that tries again.
+- **To correct the text later,** edit the release on GitHub: **Releases** > pencil icon, or `gh release edit v1.2.0 --notes-file notes.md`.
+- The version is only in the file name and the tag. Blood does not need one in `package.blood`, and shows `0.1.0` for a package without it.
+- Branches must be named `main`, `master` or `trunk`. Forks do not release.
 
 ## Publish a CLI
 
@@ -317,7 +301,7 @@ Then review the changes with `git diff`, run `mise run gate` and commit. If you 
 - Updates come from the latest version of this template's `main`.
 - `setup.sh` is only for the first time. In a project that already has `.copier-answers.yml`, it stops and points to `copier update`.
 
-**If your project used `ENABLE_RELEASES`:** releases are now on without that variable, so you can delete it. To keep CLI downloads, choose [`release_cli`](#publish-a-cli).
+**From the release PR to release files:** after the update, close the open "Release" PR and add a release file when you want to publish. The `release:` labels, the variable `ENABLE_RELEASES` and the setting that lets Actions create pull requests are no longer used. To keep CLI downloads, choose [`release_cli`](#publish-a-cli).
 
 ## Test this template
 

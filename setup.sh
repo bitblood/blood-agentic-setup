@@ -145,11 +145,9 @@ if ((${#links[@]})); then
     printf '  %s\n' "${links[@]}"
 fi
 if [[ $code == yes ]]; then
-    manifest=$(sed -n 's/^manifest=//p' "$new/.github/release.sh")
+    manifest=$(cd "$new" && find . -name package.blood | sed 's|^\./||')
     if [[ ! -f "$destination/$manifest" ]]; then
-        printf '\nThere is no %s. Correct the path in .github/release.sh and the names in mise.toml.\n' "$manifest"
-    elif ! grep -Eq '^    version: "' "$destination/$manifest"; then
-        printf '\nReleases need a version. Add this line to %s:\n    version: "0.1.0"\n' "$manifest"
+        printf '\nThere is no %s. Correct the names in mise.toml and bandage.toml.\n' "$manifest"
     fi
 fi
 printf '\nReview the files, then run:\n'

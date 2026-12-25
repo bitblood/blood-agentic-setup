@@ -11,7 +11,7 @@ Read the request, then the whole diff: `git diff HEAD` plus untracked files for 
 2. **Is it correct?** Check unchecked indexes, narrowing conversions, silent `??` fallbacks, missed cleanup and untrusted input without limits.
 3. **Do the tests prove it?** Each new behavior needs a test that would fail without it. Look for removed or weakened tests.
 4. **Does it follow `AGENTS.md`?** Check function and file length, tests beside the code, and changes to lint rules, workflows or tool versions nobody asked for.
-5. **Does it need more access?** Question every new dependency and permission in `package.blood`, and read the `package.lock` diff.
+5. **Does it need more access?** Question every new dependency and permission in `package.blood`, and read the `package.lock` diff. If either changed, follow [bb-security](../bb-security/SKILL.md).
 
 Run `mise run gate` and `bandage audit --base BASE`. Confirm a finding with `blood show --callers SYMBOL` before removing code.
 

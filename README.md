@@ -190,7 +190,7 @@ Then:
 | --- | --- |
 | `mise.toml` | Tool versions and every command |
 | `AGENTS.md`, `CLAUDE.md` | Rules for coding agents |
-| `.agents/skills/` | Plan, implement, debug and review. `.claude/skills/` points to them |
+| `.agents/skills/` | Plan, design, implement, debug, secure, document and review. `.claude/skills/` points to them |
 | `bandage.toml`, `blood-lint.json` | Limits and lint rules |
 | `.github/workflows/ci.yml` | Runs `mise run gate` on every PR and merge, on Linux amd64 and arm64 |
 | `.github/workflows/release.yml`, `.github/release.sh` | The release PR |

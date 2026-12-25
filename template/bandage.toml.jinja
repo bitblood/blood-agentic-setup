@@ -3,7 +3,7 @@
 public_packages = [{% if project_type == 'library' %}"{{ project_name | replace('-', '_') }}"{% endif %}]
 
 [complexity]
-# Warn when a function's cognitive complexity exceeds this score.
+# The gate fails when a function's cognitive complexity exceeds this score.
 max = 50
 
 [rules]

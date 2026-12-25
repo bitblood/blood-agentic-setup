@@ -27,6 +27,32 @@ for name in cli cli-ws; do
 done
 echo 'ok: binaries run'
 
+# Bad code fails the checks, and the hook from setup stops the commit.
+cd "$tmp/cli"
+mise run setup >/dev/null 2>&1 || fail setup
+test -f .agents/skills/blood/SKILL.md || fail 'Blood skill missing'
+rejected() { # NAME TASK
+    if mise run "$2" >"$tmp/log" 2>&1; then fail "$2 accepts $1"; fi
+    if git commit -qam bad >/dev/null 2>&1; then fail "hook accepts $1"; fi
+    git checkout -q HEAD -- .
+}
+printf '\nfn unused() -> u64 { 1 }\n' >>greeting.blood
+rejected 'unused code' bandage
+printf '\npub enum CliError { Bad }\n' >>greeting.blood
+rejected 'a repeated name (cli.CliError)' lint
+grep -q lex_stutter_error "$tmp/log" || { cat "$tmp/log"; fail 'naming rule not reported'; }
+{
+    printf '\nfn deep(x: u64) -> u64 {\n'
+    for i in $(seq 30); do echo "    if x > $i { if x == $((i + 100)) { return $i } }"; done
+    printf '    x\n}\n'
+} >>greeting.blood
+sed -i.bak 's/^    let clean = name.trim()$/&\n    if deep(clean.len()) == 7 { return .None }/' greeting.blood && rm greeting.blood.bak
+mise run check >"$tmp/log" 2>&1 || { cat "$tmp/log"; fail 'complexity example does not compile'; }
+rejected 'complex code' bandage
+grep -q deep "$tmp/log" || { cat "$tmp/log"; fail 'complexity not reported'; }
+echo '' >>README.md && git commit -qam 'docs: fine' || fail 'hook rejects good code'
+echo 'ok: bad code is rejected by the checks and the hook'
+
 # Another project can install both kinds of library from a tag.
 git -C "$tmp/lib" tag v1.0.0
 git -C "$tmp/lib-ws" tag v1.0.0

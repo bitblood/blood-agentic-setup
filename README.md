@@ -34,7 +34,18 @@ Add options after the name, for example `--data project_type=library --data work
 | `.github/workflows/ci.yml` | Runs `mise run gate` on every PR |
 | `.github/workflows/release.yml`, `.github/release.sh` | The release PR |
 
-`mise run setup` downloads the [official Blood skill](https://github.com/anomalyco/blood/tree/dev/skills/blood) from its `dev` branch. Run it again for the newest version.
+`mise run setup` downloads the [official Blood skill](https://github.com/anomalyco/blood/tree/dev/skills/blood) from its `dev` branch. Run it again for the newest version. It also installs a pre-commit hook, unless the project already has one.
+
+## What is enforced
+
+| Check | Before a commit | `mise run gate` and CI |
+| --- | --- | --- |
+| `blood check`: types and ownership | Yes | Yes |
+| `blood lint .`: warnings and errors. Its "advice" is printed but passes | Yes | Yes |
+| Bandage: unused code, unused dependencies, cycles, complexity over 50 | Yes | Yes |
+| Tests | No | Yes |
+
+Blood has no formatter yet, and nothing checks `snake_case`. The limits of 150 lines per function and 1,500 per file are written rules in `AGENTS.md`. Change what runs before a commit in the `pre-commit` task in `mise.toml`.
 
 ## Your own tasks
 

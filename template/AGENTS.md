@@ -2,7 +2,7 @@
 
 ## Start
 
-Run `mise run setup` once to download the official Blood skill. If `blood` is not on your PATH, use `mise exec -- blood`.
+Run `mise run setup` once. It downloads the official Blood skill and installs a pre-commit hook with the fast checks. If `blood` is not on your PATH, use `mise exec -- blood`.
 
 | Command | Use |
 | --- | --- |
@@ -45,6 +45,7 @@ Read the file if your tool does not load skills by itself.
 - Delete, skip or weaken a test to make it pass.
 - Loosen `bandage.toml` or `blood-lint.json`, silence a finding, or change the gate or workflows.
 - Change tool versions or add a dependency.
+- Skip the pre-commit hook with `--no-verify`.
 - Commit, push, label the release PR, tag or publish.
 - Put secrets in code, tests or logs.
 - Say something works when you did not run it.

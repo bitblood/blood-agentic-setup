@@ -252,6 +252,8 @@ mise use -g github:your-org/my-cli                                              
 
 `install.sh` picks the file for the computer, checks its checksum and installs to `~/.local/bin`, or to `INSTALL_DIR`. mise may hide a release for its first 24 hours; add the version, such as `@1.2.0`, to get it sooner. PR checks run only on Linux, so a problem on Macs first shows up in the release, which is then not published.
 
+GitHub sometimes has no free Mac for a while and cancels that build. Nothing is published then. Run it again with `gh run rerun RUN_ID --failed`, or **Re-run failed jobs** on the run's page.
+
 ## Update a project
 
 Commit your work, then run `uvx copier update --defaults` in the project. Without `--defaults` it also asks the setup questions again. It fetches the latest version of this template's `trunk`. It updates the skills, workflows, `AGENTS.md` and `.gitignore` and keeps your additions to them. If you both changed the same lines, Git shows a conflict.

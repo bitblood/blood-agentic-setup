@@ -57,7 +57,7 @@ pr)
         commit -q --allow-empty -am "$title"
     git push -q --force origin "HEAD:refs/heads/$branch"
     if [[ -n $open ]]; then
-        gh pr edit "$(jq .number <<<"$open")" --title "$title" --body "$body"
+        gh api -X PATCH "repos/$repo/pulls/$(jq .number <<<"$open")" --silent -f title="$title" -f body="$body"
     else
         gh pr create --head "$branch" --base "$BASE" --title "$title" --body "$body"
     fi

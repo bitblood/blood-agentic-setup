@@ -19,7 +19,10 @@ case "$1 $2" in
 'api repos/team/app/commits/'*) jq -r "$(arg --jq "$@")" "$GH/merged" ;;
 'api repos/team/app/statuses/'*) echo "${2##*/} $(printf '%s\n' "$@" | sed -n 's/^state=//p') $(printf '%s\n' "$@" | grep '^context=')" >>"$GH/statuses" ;;
 'label create') echo "$3" >>"$GH/labels" ;;
-'pr create' | 'pr edit') echo "$2" >"$GH/action"; arg --title "$@" >"$GH/title"; arg --body "$@" >"$GH/body" ;;
+'api -X') # PATCH the release PR
+    [[ "$3 $4" == 'PATCH repos/team/app/pulls/2' ]]; echo edit >"$GH/action"
+    for a; do case $a in title=*) echo "${a#title=}" >"$GH/title" ;; body=*) echo "${a#body=}" >"$GH/body" ;; esac; done ;;
+'pr create') echo create >"$GH/action"; arg --title "$@" >"$GH/title"; arg --body "$@" >"$GH/body" ;;
 'release create') cat >"$GH/published"; echo "$all" >"$GH/release" ;;
 *) echo "unexpected: gh $all" >&2; exit 1 ;;
 esac

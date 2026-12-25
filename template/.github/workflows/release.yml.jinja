@@ -6,8 +6,7 @@ name: Release
 on:
   push:
     branches: [main, master, trunk]
-  # Runs the default branch's copy of this file, never code from the PR.
-  pull_request_target:
+  pull_request:
     types: [labeled, unlabeled]
   workflow_dispatch:
 
@@ -93,7 +92,7 @@ jobs:
     needs: [version, publish]
     if: >-
       !cancelled() && !failure() && vars.ENABLE_RELEASES == 'true' &&
-      (github.event_name != 'pull_request_target' ||
+      (github.event_name != 'pull_request' ||
        (startsWith(github.event.label.name, 'release:') &&
         github.event.pull_request.head.ref == 'release/next' &&
         github.event.pull_request.head.repo.full_name == github.repository))

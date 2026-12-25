@@ -11,6 +11,8 @@ permissions:
 
 jobs:
   gate:
+    # On the release PR only release.sh may report `gate`, once a version is chosen.
+    name: ${{ github.head_ref == 'release/next' && 'tests' || 'gate' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

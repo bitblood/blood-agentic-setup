@@ -6,9 +6,11 @@ A small template for Blood projects: tests, one check command, skills for any co
 
 Give your agent this message:
 
-> Set up a new Blood project by following "Set up a repository" in https://github.com/bitblood/blood-agentic-setup/blob/main/README.md. Ask me the questions in step 1 first.
+> Set up a new or existing Blood project by following "Set up a repository" in https://github.com/bitblood/blood-agentic-setup/blob/main/README.md. Ask me the questions in step 1 first.
 
 ## Set up a repository
+
+This works for a new project and for [an existing one](#use-it-in-an-existing-project).
 
 Do the steps in order. Each ends with a check; stop and fix a failed check before you go on.
 
@@ -39,7 +41,7 @@ git --version && mise --version && uvx --version && clang --version && gh auth s
 
 ### 3. Create the project
 
-The folder must not exist yet. **People** run this and answer the questions:
+For existing code, follow [Use it in an existing project](#use-it-in-an-existing-project) instead of this step. **People** run this and answer the questions:
 
 ```sh
 bash <(curl -fsSL https://raw.githubusercontent.com/bitblood/blood-agentic-setup/main/setup.sh) hello-tools
@@ -154,6 +156,34 @@ No secrets or tokens are needed. The release labels are created automatically.
 
 Replace the greeting example with your own code, and describe the project in `README.md` and under "Project notes" in `AGENTS.md`. Everyone who clones the repository runs `mise trust` and `mise run setup` once.
 
+## Use it in an existing project
+
+Commit your work, then run this in the main folder of the repository. It works for Blood code, for an empty clone and for a folder without Git.
+
+```sh
+bash <(curl -fsSL https://raw.githubusercontent.com/bitblood/blood-agentic-setup/main/setup.sh) .
+```
+
+**Agents** add `--defaults` and pass answers with `--data`, as in [step 3](#3-create-the-project).
+
+| | What happens |
+| --- | --- |
+| Your files | Never changed |
+| Missing files | Added |
+| A file that differs from the template, such as `AGENTS.md` or `.gitignore` | The template's version is added as `AGENTS.md.new` |
+| Existing Blood code | Its name and type are read from `package.blood`. The greeting example and README are left out. With `--defaults`, no license is added |
+
+Then:
+
+1. Merge each `.new` file into yours and delete it. Your agent can do this. For `mise.toml`, copy the tools and tasks you miss.
+2. Run `mise trust`, `mise run setup` and `mise run gate`. Existing code may have findings; fix them, or adjust `bandage.toml` and `blood-lint.json`.
+3. Commit on a branch and open a pull request. Remove older workflows that do the same as `ci.yml` or `release.yml`.
+4. Do steps [5](#5-allow-releases) and [7](#7-protect-the-branch) for the GitHub settings.
+
+**Check:** `git diff` shows only your merges, and the gate ends without an error.
+
+**Workspaces:** pass the CLI or library to release, such as `--data project_name=tool --data project_type=cli`. It must be in `apps/` or `pkg/`; otherwise setup tells you which paths to correct. **Releases** read `version: "0.1.0"` from `package.blood` and continue from your latest `v1.2.3` tag.
+
 ## What you get
 
 | File | Use |
@@ -256,11 +286,25 @@ GitHub sometimes has no free Mac for a while and cancels that build. Nothing is 
 
 ## Update a project
 
-Commit your work, then run `uvx copier update --defaults` in the project. Without `--defaults` it also asks the setup questions again. It fetches the latest version of this template's `main`. It updates the skills, workflows, `AGENTS.md` and `.gitignore` and keeps your additions to them. If you both changed the same lines, Git shows a conflict.
+Commit your work, then run one of these in the project:
 
-Projects created when releases needed the variable `ENABLE_RELEASES` now have them on, and their CLI downloads need `release_cli`. The variable does nothing and can be deleted. Updates never change `mise.toml`, so add `dev = "blood run NAMESPACE.main --"` yourself if you want it.
+```sh
+uvx copier update --defaults     # get the latest template, keep your choices
+uvx copier update                # the same, but ask the setup questions again
+```
 
-Updates never touch code, README, license, manifests, `mise.toml`, `bandage.toml` or `blood-lint.json`. Change tool versions yourself in `mise.toml`.
+Then review the changes with `git diff`, run `mise run gate` and commit. If you and the template changed the same lines, Git shows a conflict to resolve first.
+
+| Updated, keeping your additions | Never touched |
+| --- | --- |
+| Skills, `AGENTS.md`, `CLAUDE.md`, `.gitignore`, workflows, `release.sh`, `install.sh` | Code, README, license, `package.blood`, `mise.toml`, `bandage.toml`, `blood-lint.json` |
+
+- To change one choice, pass it: `uvx copier update --defaults --data 'release_cli=[linux]'`. Don't edit `.copier-answers.yml` by hand.
+- Change tool versions yourself in `mise.toml`. New template tasks, such as `dev = "blood run NAMESPACE.main --"`, are also yours to add.
+- Updates come from the latest version of this template's `main`.
+- `setup.sh` is only for the first time. In a project that already has `.copier-answers.yml`, it stops and points to `copier update`.
+
+**If your project used `ENABLE_RELEASES`:** releases are now on without that variable, so you can delete it. To keep CLI downloads, choose [`release_cli`](#publish-a-cli).
 
 ## Test this template
 

@@ -98,6 +98,39 @@ if store "$tmp/lib-ws" >/dev/null; then fail 'clean-cache kept a deleted project
 store "$tmp/lib" >/dev/null && store "$tmp/cli-ws" >/dev/null || fail 'clean-cache removed a live project'
 echo 'ok: clean and clean-cache'
 
+# Existing projects keep their files and get what is missing.
+blood() { (cd "$tmp/cli" && mise which blood); }
+blood=$(blood)
+mkdir "$tmp/old" && cd "$tmp/old"
+"$blood" new my-app >/dev/null && "$blood" new --lib my_lib >/dev/null
+"$blood" new --workspace ws >/dev/null && mkdir ws/apps && (cd ws/apps && "$blood" new tool >/dev/null)
+sed -i.bak 's/members: \[\]/members: ["apps\/*"]/' ws/workspace.blood && rm ws/workspace.blood.bak
+adopt() { bash "$root/setup.sh" . --defaults "$@" >"$tmp/log" 2>&1; }
+for name in my-app my_lib ws; do
+    cd "$tmp/old/$name"
+    git init -q -b main; commit . 'feat: old'
+    echo change >>AGENTS.md
+    if adopt; then fail 'uncommitted changes accepted'; fi
+    git checkout -q .
+    if [[ $name == ws ]]; then adopt --data project_name=tool; else adopt; fi || { cat "$tmp/log"; fail "adopt $name"; }
+    test -z "$(git diff --name-only)" || fail "setup changed files of $name"
+    grep -q '  AGENTS.md.new' "$tmp/log" && test -f AGENTS.md.new || fail 'merge not explained'
+    test -z "$(find . -name 'greeting*' -o -name 'LICENSE*')" || fail 'example or license added to existing code'
+    mise run gate >"$tmp/log" 2>&1 || { cat "$tmp/log"; fail "adopted $name gate"; }
+    mv AGENTS.md.new AGENTS.md; mv .gitignore.new .gitignore; commit . 'chore: use the template'
+    if adopt; then fail 'second setup accepted'; fi
+done
+test -x "$tmp/old/my-app/dist/my-app" && test -x "$tmp/old/ws/dist/tool" || fail 'adopted CLIs not built'
+
+mkdir -p "$tmp/old/links/.agents/skills" "$tmp/old/links/.claude" && cd "$tmp/old/links"
+echo '# Mine' >README.md; echo MIT >LICENSE.txt
+ln -s ../.agents/skills .claude/skills; ln -s README.md CLAUDE.md
+adopt || { cat "$tmp/log"; fail 'adopt a folder without code'; }
+test "$(cat README.md)" = '# Mine' && test ! -e LICENSE && test ! -e README.md.new || fail 'README or license replaced'
+test -L CLAUDE.md && test -L .claude/skills && test -f package.blood || fail 'links replaced or project missing'
+grep -q 'Read `.agents' .agents/skills/bb-plan/SKILL.md && fail 'pointer written through a link'
+echo 'ok: existing projects are set up without changing their files'
+
 # Publishing the CLI can be added later and removed again.
 cd "$tmp/cli"
 update() { uvx --from copier==9.19.2 copier update --defaults --quiet "$@"; }
@@ -140,3 +173,9 @@ grep -q '^## Start here$' AGENTS.md || fail 'AGENTS.md was not updated'
 grep -q 'Our own rule.' AGENTS.md || fail 'project rule lost'
 grep -q '^/new-ignore/$' .gitignore && grep -q '^/private/$' .gitignore || fail '.gitignore merge'
 echo 'ok: update keeps own tasks, scripts and rules'
+cd "$tmp/old/my-app"
+update
+grep -q '^## Start here$' AGENTS.md || fail 'adopted project was not updated'
+test "$(git diff --name-only | sort | tr '\n' ' ')" = '.copier-answers.yml .gitignore AGENTS.md ' || fail 'update changed other files'
+test -z "$(git status --porcelain | grep '^??')" || fail 'update added files'
+echo 'ok: update of an adopted project'

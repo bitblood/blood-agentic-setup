@@ -7,9 +7,12 @@ usage() {
 Usage: bash setup.sh DESTINATION [--defaults] [--data KEY=VALUE]... [--vcs-ref REF]
 Examples:
   bash setup.sh my-lib --data project_type=library --data workspace=true
+  bash setup.sh . --defaults
   bash setup.sh my-cli --data github_owner=my-org --data 'release_cli=[linux, macos]'
 
-DESTINATION must be new. It supplies the default package name.
+DESTINATION is a new or an existing folder; use . for the current one.
+Existing files never change. If one differs from the template, the template's
+version is added next to it as NAME.new for you to merge.
 Asks for each option without --data. With --defaults, or without a terminal,
 it asks nothing.
 Defaults to https://github.com/bitblood/blood-agentic-setup.git for setup
@@ -30,9 +33,18 @@ case "$source_repo" in
         echo 'Use a Git source without inline credentials or query parameters.' >&2
         exit 2 ;;
 esac
-if [[ -e "$destination" || -L "$destination" ]]; then
-    echo "Refusing to overwrite $destination. Use uvx copier update inside an existing project." >&2
-    exit 1
+stop() { echo "$*" >&2; exit 1; }
+if [[ -d "$destination" ]]; then
+    destination=$(cd "$destination" && pwd -P)
+    [[ ! -e "$destination/.copier-answers.yml" ]] ||
+        stop "$destination already uses this template. Run uvx copier update there."
+    if top=$(git -C "$destination" rev-parse --show-toplevel 2>/dev/null); then
+        [[ $top == "$destination" || -z $(ls -A "$destination") ]] || stop "Use the main folder of the repository: $top"
+        [[ $top != "$destination" || -z $(git -C "$destination" status --porcelain) ]] ||
+            stop 'Commit or stash your changes first, so you can review what setup adds.'
+    fi
+elif [[ -e "$destination" || -L "$destination" ]]; then
+    stop "$destination is not a folder."
 fi
 
 options=()
@@ -57,11 +69,88 @@ done
 
 command -v git >/dev/null || { echo "Install Git first." >&2; exit 1; }
 command -v uvx >/dev/null || { echo "Install uv (including uvx) from https://docs.astral.sh/uv/ and retry." >&2; exit 1; }
+
+given() { [[ " ${options[*]-} " == *" $1="* || " ${options[*]-} " == *"--data=$1="* ]]; }
+default() { given "$1" || options+=(--data "$1=$2"); }
+field() { sed -n "s/^ *$1: *\"\([^\"]*\)\".*/\1/p" "$2" | head -1; }
+
+# Existing Blood code: use its name and type, and leave out the example.
+code=no entry=
+if [[ -f "$destination/workspace.blood" ]]; then
+    code=yes
+    default workspace true
+elif [[ -f "$destination/package.blood" ]]; then
+    code=yes
+    entry=$(field entry "$destination/package.blood")
+    default workspace false
+    default project_name "$(field name "$destination/package.blood")"
+    default project_type "$([[ -n $entry ]] && echo cli || echo library)"
+fi
+# Do not choose a license for existing code without asking.
+[[ $code == no || $ask == yes ]] || default project_license ''
+
+# Create the files in a temporary folder first, so a mistake changes nothing.
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+new=$tmp/$(basename "$destination")
 # The latest commit on the default branch, unless --vcs-ref selects another.
 options+=(--vcs-ref "${revision:-HEAD}")
 [[ $ask == yes ]] || options+=(--defaults)
-uvx --from copier==9.19.2 copier copy --quiet "${options[@]}" "$source_repo" "$destination"
-git init -q -b main "$destination"
-printf 'Created %s. Review the files, then run:\n' "$destination"
+uvx --from copier==9.19.2 copier copy --quiet "${options[@]}" "$source_repo" "$new"
+if [[ -n $entry && -f "$new/mise.toml" ]]; then
+    sed "s/^\(dev = \"blood run\|build = \"blood build\) [^ ]*/\1 $entry/" "$new/mise.toml" >"$tmp/mise.toml"
+    mv "$tmp/mise.toml" "$new/mise.toml"
+fi
+
+linked() { # FILE: is it, or a folder above it, a symbolic link?
+    local path=$1
+    while [[ $path != . ]]; do
+        [[ ! -L "$destination/$path" ]] || return 0
+        path=$(dirname "$path")
+    done
+    return 1
+}
+merge=() links=()
+while IFS= read -r file; do
+    if [[ $code == yes ]]; then
+        case $file in *.blood|package.lock|README.md|*/LICENSE) continue ;; esac
+    fi
+    case $file in
+        LICENSE) [[ -z $(find "$destination" -maxdepth 1 \( -iname 'licen[sc]e*' -o -iname 'copying*' \)) ]] || continue ;;
+        README.md) [[ -z $(find "$destination" -maxdepth 1 -iname 'readme*') ]] || continue ;;
+    esac
+    if linked "$file"; then
+        links+=("$file")
+        continue
+    fi
+    target=$file
+    if [[ -e "$destination/$file" ]]; then
+        ! cmp -s "$new/$file" "$destination/$file" || continue
+        target=$file.new
+        merge+=("$target")
+    fi
+    mkdir -p "$destination/$(dirname "$file")"
+    [[ -e "$destination/$target" ]] || cp -p "$new/$file" "$destination/$target"
+done < <(cd "$new" && find . -type f | sed 's|^\./||' | sort)
+
+[[ -e "$destination/.git" ]] || git init -q -b main "$destination"
+printf 'Set up %s.\n' "$destination"
+if ((${#merge[@]})); then
+    printf '\nYour own files are unchanged. Merge each of these into yours, then delete it:\n'
+    printf '  %s\n' "${merge[@]}"
+fi
+if ((${#links[@]})); then
+    printf '\nNot added, because you have a link there. Blood refuses links inside a package:\n'
+    printf '  %s\n' "${links[@]}"
+fi
+if [[ $code == yes ]]; then
+    manifest=$(sed -n 's/^manifest=//p' "$new/.github/release.sh")
+    if [[ ! -f "$destination/$manifest" ]]; then
+        printf '\nThere is no %s. Correct the path in .github/release.sh and the names in mise.toml.\n' "$manifest"
+    elif ! grep -Eq '^    version: "' "$destination/$manifest"; then
+        printf '\nReleases need a version. Add this line to %s:\n    version: "0.1.0"\n' "$manifest"
+    fi
+fi
+printf '\nReview the files, then run:\n'
 printf '  cd %q\n  mise trust\n  mise run setup\n  mise run gate\n' "$destination"
-echo 'Commit the generated files before updating from the template.'
+echo 'Commit the files before updating from the template.'

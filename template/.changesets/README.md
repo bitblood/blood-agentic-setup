@@ -15,12 +15,27 @@ Export a query result as CSV with `--format csv`.
 Choose `feature`, `fix`, `change`, `performance`, `security`, `deprecated`,
 `removed` or `docs`. Set `breaking: true` for incompatible changes and
 include migration instructions. This groups the entry under breaking changes.
-Keep version numbers and bump choices out of the front matter. Internal work
-and contributor credit updates can omit an entry.
+Keep versions, bump choices and names out of the front matter. Internal
+work can omit an entry.
 
-Run `mise run release:preview` to see the combined notes. When releases are
-enabled, the bot keeps a single PR on `release/next` current. It starts
-without a version. On that PR, someone with repository write access or
+Run `mise run release:preview` to see the combined notes offline. On GitHub,
+the release PR, changelog and release notes link to the original authors'
+GitHub profiles. A single entry in a PR credits the linked authors and
+co-authors of its non-merge commits. If the PR adds several entries, each
+credits its own introducing commit. Direct commits use their own authors.
+Use `Co-authored-by` trailers for shared work. Bot accounts are filtered
+and entries without clear attribution can appear without links. Later
+wording edits keep the original credit. Keep each filename stable.
+
+Profile links are optional. Each refresh can start up to 50 GitHub.com
+queries within one minute. An API outage, a PR exceeding
+100 files or 100 commits, or more than 25 authors on one commit can leave
+notes without links. The bot stores the reviewed handles and source commit
+IDs in its release commit message so publication can reproduce the credits
+offline. The snapshot is limited to 48,000 bytes and omits email addresses.
+
+When releases are enabled, the bot keeps a single PR on `release/next`
+current. It starts without a version. Someone with repository write access or
 higher chooses exactly one label, `release:patch`, `release:minor` or
 `release:major`. Multiple labels block release. Removing the selection
 restores the unversioned notes. Subsequent pushes retain the choice and

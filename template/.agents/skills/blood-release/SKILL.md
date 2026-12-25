@@ -9,6 +9,8 @@ For a user-facing change, write a uniquely named `.changesets/<slug>.md` in the 
 
 Run `mise run release:preview` and compare the notes to the actual changes. Check for omitted fixes, data format changes, new permissions and dependency changes.
 
+Keep the note focused on the change. GitHub adds links to identifiable authors and co-authors on the release PR. The offline preview omits these links. Never infer a username from a name or email. Review the links alongside the note in `CHANGELOG.md` before merging.
+
 - The rolling **Release** PR starts without a version. Correct notes through their source fragments on the default branch. The bot regenerates the PR, so direct edits there can be lost.
 - Only a maintainer selects the version with one of `release:patch`, `release:minor` or `release:major` on the release PR. Do not select or suggest a version on their behalf. No label or conflicting labels block the `release-selection` status.
 - If the previous tag is pending, let publication finish and the automatic refresh run. If that refresh fails, point the maintainer to **Release selection** on the default branch. Never republish an existing tag.

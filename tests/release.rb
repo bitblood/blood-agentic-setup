@@ -34,17 +34,44 @@ end
 def snapshot(message)
   git('add', '--all')
   git('commit', '-qm', message)
+  git('rev-parse', 'HEAD')
+end
+
+def connection(*nodes)
+  { 'nodes' => nodes, 'totalCount' => nodes.size }
+end
+
+def writers(sha, *logins, parents: 1)
+  authors = logins.map { |login| { 'user' => login && { 'login' => login } } }
+  { 'oid' => sha, 'authors' => connection(*authors), 'parents' => { 'totalCount' => parents },
+    'associatedPullRequests' => connection }
+end
+
+def source_pr(files, commits)
+  { 'merged' => true, 'baseRefName' => 'trunk', 'repository' => { 'nameWithOwner' => 'org/sample' },
+    'headRefOid' => commits.last['oid'],
+    'files' => connection(*files.map { |path| { 'changeType' => 'ADDED', 'path' => path } }),
+    'commits' => connection(*commits.map { |commit| { 'commit' => commit } }) }
 end
 
 class GitHubFixture < ReleaseAPI
-  attr_reader :pr, :labels, :events, :statuses
+  attr_reader :pr, :labels, :events, :statuses, :sources, :queries
   attr_accessor :permission, :before_read, :before_push, :delayed_merge
 
   def initialize
     @permission = 'write'
     @labels, @events = [], []
     @statuses = Hash.new { |hash, key| hash[key] = [] }
+    @sources, @queries = {}, []
     @number = 0
+  end
+
+  def graphql(document, variables)
+    key = [variables[:oid], variables[:path]]
+    @queries << key
+    response = @sources[key]
+    raise 'Unavailable author API' if response == :unavailable
+    response
   end
 
   def label(name, assign = true)
@@ -156,11 +183,19 @@ Dir.mktmpdir('release-flow') do |dir|
     rejects(/expected type/) { Release.changes }
     File.write(file, "---\ntype: feature\nbreaking: false\n---\n\nExport CSV.\n")
     File.open('CHANGELOG.md', 'a') { |f| f.puts }
-    snapshot('Export feature')
+    source = snapshot('Export feature')
+    people = [writers('a' * 40, 'ana', 'leo', nil, 'ANA', 'invalid@example.invalid'),
+              writers('b' * 40, 'merger', parents: 2), writers('c' * 40, 'github-actions[bot]', 'dependabot')]
+    api.sources[[source, nil]] = writers(source, 'squasher').merge(
+      'associatedPullRequests' => connection(source_pr([file], people))
+    )
+    line = 'Export CSV. — [@ana](https://github.com/ana), [@leo](https://github.com/leo)'
+    assert(Release.plan.notes == "### Features\n\n- Export CSV." && api.queries.empty?, 'Offline preview attempted attribution')
     api.run(:publication)
     assert(File.read(ENV['GITHUB_OUTPUT']) == "created=false\n", 'Adding a fragment triggered release detection')
     git('tag', 'v9.0.0-rc.1')
     assert(api.check('Release', 'failure').include?('## Unreleased'), 'Unselected PR has no version')
+    assert(api.pr['body'].end_with?(line), 'Missing linked source authors or leaked identity data')
     assert(!api.pr['body'].match?(/\d+\.\d+\.\d+/), 'Unwanted recommendation')
     api.label('patch')
     api.permission = 'read'
@@ -186,7 +221,10 @@ Dir.mktmpdir('release-flow') do |dir|
     api.check('Release v0.1.0', 'success')
     assert(old == api.pr['head']['sha'], 'Unchanged refresh pushed another commit')
     File.write('.changesets/filter.md', "---\ntype: change\nbreaking: true\n---\nUse the new filter.\n")
-    snapshot('Second change')
+    File.write(file, File.read(file).sub('Export CSV.', 'Export CSV. Keep column names.'))
+    source2 = snapshot('Second change and wording correction')
+    api.sources[[source2, nil]] = writers(source2, 'sam', 'helper-bot')
+    line = line.sub('Export CSV.', 'Export CSV. Keep column names.')
     delayed = { 'action' => 'labeled', 'number' => 1, 'label' => { 'name' => 'release:patch' },
                 'pull_request' => { 'head' => { 'sha' => original_head } } }
     api.before_read = -> { api.label('minor', false); api.label('major') }
@@ -206,6 +244,15 @@ Dir.mktmpdir('release-flow') do |dir|
     api.check('Release v0.1.0', 'success', delayed)
     assert(api.pr['number'] == 1 && old != api.pr['head']['sha'], 'Expected the same updated PR')
     assert(log.include?('### Breaking changes') && log.include?('Export CSV.'), 'Missing changes')
+    assert(log.include?(line) && log.include?('Use the new filter. — [@sam](https://github.com/sam)'), 'Wrong source authors')
+    message = git('show', '-s', '--format=%B', 'release/next')
+    assert(!message.include?('@example.invalid'), 'Email leaked into release snapshot')
+    assert(ReleaseCredits.replay([file], 'Managed by release-selection').empty?, 'Legacy release rejected')
+    paths = Release.changes.keys
+    rejects(/Invalid release author/) { ReleaseCredits.replay(paths, message.sub(source, '0' * 40)) }
+    rejects(/Invalid release author/) { ReleaseCredits.replay(paths, message.sub('ana', 'malicious](url)')) }
+    api.sources.clear
+    api.queries.clear
     git('merge', '--no-ff', '-qm', 'Release', 'release/next')
     pr = api.pr
     pr.merge!('state' => 'closed', 'merged_at' => '2026-03-01T10:02:00Z', 'merge_commit_sha' => git('rev-parse', 'HEAD'))
@@ -233,7 +280,11 @@ Dir.mktmpdir('release-flow') do |dir|
     evidence = File.read(ENV['GITHUB_OUTPUT'])
     assert(evidence.include?("tag=v0.1.0\n") && evidence.include?("sha=#{pr['merge_commit_sha']}\n") &&
            evidence.include?('created=true'), 'Missing publication proof')
-    assert(File.read(File.join(dir, 'release-notes.md')).include?('Use the new filter.'), 'Missing release notes')
+    notes = File.read(File.join(dir, 'release-notes.md'))
+    assert(notes.include?('Use the new filter.') && notes.include?(line), 'Missing credited release notes')
+    cli = File.join(project, '.github/release/release.rb')
+    assert(Release.command('ruby', cli, 'notes', 'v0.1.0') == notes, 'Published CLI notes changed credits')
+    assert(api.queries.empty?, 'Publication looked up mutable profiles')
     git('tag', 'v0.1.0')
     rejects(/already exists/) { api.run(:publication) }
     git('tag', '-d', 'v0.1.0')
@@ -254,13 +305,60 @@ Dir.mktmpdir('release-flow') do |dir|
     api.label('patch')
     rejects(/previous tag/) { api.run }
     git('tag', 'v0.1.0', pr.fetch('merge_commit_sha'))
-    api.check('Release v0.1.1', 'success', 'action' => 'release-published')
+    next_log = api.check('Release v0.1.1', 'success', 'action' => 'release-published')
+    assert(next_log.include?(line) && next_log.include?("- Fix export.\n"), 'Credits lost or leaked into a reused filename')
     api.check('Release v0.1.1', 'success', delayed)
     ReleasePackage.apply('0.3.4')
     File.write('CHANGELOG.md', "# Changelog\n\n## v0.3.4\n\nPrior release.\n")
     snapshot('Another published baseline')
     git('tag', 'v0.3.4')
     assert(Release::BUMPS.map { |choice| Release.next_tag(choice) } == %w[v0.3.5 v0.4.0 v1.0.0], 'Incorrect tag baseline')
+    # One merged PR with two unrelated notes. Attribute the original commits,
+    # skipping subsequent editors and the person who merged the branch.
+    first, second = %w[.changesets/read.md .changesets/write.md]
+    git('switch', '-qc', 'feature')
+    File.write(first, "---\ntype: feature\nbreaking: false\n---\nRead data.\n")
+    read = snapshot('Add reading')
+    File.write(second, "---\ntype: feature\nbreaking: false\n---\nWrite data.\n")
+    write = snapshot('Add writing')
+    File.open(first, 'a') { |f| f.puts "\n```\nread()\n```" }
+    edit = snapshot('Add example to the first note')
+    git('switch', '-q', 'trunk')
+    git('merge', '--no-ff', '-qm', 'Integrate two changes', 'feature')
+    merged = git('rev-parse', 'HEAD')
+    people = [writers(read, 'reader', 'pair'), writers(write, 'writer'), writers(edit, 'editor')]
+    original = source_pr([first, second], people)
+    key = [merged, nil]
+    api.sources[key] = writers(merged, 'merger', parents: 2)
+    api.sources[key]['associatedPullRequests'] = connection(original)
+    { first => read, second => write }.each do |path, sha|
+      entry = { 'name' => File.basename(path) }
+      addition = { 'oid' => sha, 'file' => entry, 'parents' => connection({ 'file' => nil }) }
+      editor = { 'oid' => edit, 'file' => entry, 'parents' => connection({ 'file' => entry }) }
+      api.sources[[edit, path]] = { 'oid' => edit, 'history' => connection(editor, addition) }
+    end
+    api.queries.clear
+    log = api.check('Release v0.3.5', 'success')
+    assert(api.queries.count(key) == 1, 'Multiple requests for the same merge')
+    assert(log.include?("  ```\n\n  [@pair](https://github.com/pair), [@reader](https://github.com/reader)\n"),
+           'Incorrect multi-line note credit or broken Markdown code fence')
+    assert(log.include?("- Write data. — [@writer](https://github.com/writer)\n"), 'Cross-credited unrelated notes')
+    assert(!log.match?(/@editor|@merger/), 'Credited an editor or merger')
+    api.sources[key]['associatedPullRequests'] = connection(original, original)
+    resolver = -> { ReleaseCredits.new(api, 'org/sample', 'trunk').snapshot([first]) }
+    assert(resolver.call.empty?, 'Ambiguous PR association was credited')
+    api.sources[key] = writers(merged, 'merger', parents: 2)
+    assert(resolver.call.empty?, 'A merge with no associated PR was credited to its merger')
+    api.sources[key] = :unavailable
+    assert(resolver.call.empty?, 'Missing author metadata must leave plain notes')
+    git('merge', '--squash', '-q', 'release/next')
+    published = snapshot('Publish via squash without the original message')
+    git('update-ref', '-d', 'refs/heads/release/next')
+    api.pr.merge!('state' => 'closed', 'merged_at' => '2026-03-01T10:02:00Z', 'merge_commit_sha' => published)
+    api.queries.clear
+    api.run(:publication)
+    assert(api.queries.empty? && File.read(ENV['GITHUB_OUTPUT']).include?('created=true'),
+           'Publication depended on the live branch, merged message or mutable profiles')
     puts "Verified versionless PR, label transitions, refresh, merge proof and next cycle for #{File.basename(project)}"
   end
 end

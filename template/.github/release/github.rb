@@ -3,6 +3,7 @@
 require 'json'
 require 'tmpdir'
 require 'uri'
+require_relative 'credits'
 
 # The GitHub CLI reads its token from GH_TOKEN. Keep every request on this repo.
 class ReleaseAPI
@@ -17,6 +18,13 @@ class ReleaseAPI
     args = ['gh', 'api', '--method', method, "repos/#{ENV.fetch('GITHUB_REPOSITORY')}/#{path}"]
     args += ['--input', '-'] if data
     JSON.parse(Release.command(*args, input: data ? JSON.generate(data) : ''))
+  end
+
+  def graphql(query, variables)
+    # Only the Ubuntu release-selection job uses this optional lookup.
+    input = JSON.generate(query: query, variables: variables)
+    result = JSON.parse(Release.command('timeout', '10s', 'gh', 'api', 'graphql', '--input', '-', input: input))
+    result.dig('data', 'repository', 'object') unless result['errors']
   end
 
   def list(path)
@@ -109,7 +117,7 @@ class ReleaseWorkflow
 
   # Build a commit from the trusted default-branch checkout only. Never fetch
   # code from the PR, run a PR script, or copy unrelated files into the tree.
-  def update_branch(tree, title, pr, selected)
+  def update_branch(tree, title, pr, selected, credits)
     ref = "heads/#{BRANCH}"
     existing = @api.list("git/matching-refs/#{ref}").find { |r| r['ref'] == "refs/#{ref}" }
     old = existing && existing.fetch('object').fetch('sha')
@@ -119,8 +127,10 @@ class ReleaseWorkflow
       raise "Reserved branch #{BRANCH} contains manual changes" unless tip.fetch('message').strip.end_with?(MARKER)
       return old if tip.dig('tree', 'sha') == tree && tip.fetch('parents').map { |p| p['sha'] } == [@head]
     end
+    message = "chore: #{title}\n\n"
+    message += "#{ReleaseCredits::PREFIX}#{JSON.generate(credits)}\n\n" unless credits.empty?
     sha = Release.git('-c', "user.name=#{BOT}", '-c', "user.email=41898282+#{BOT}@users.noreply.github.com",
-                      'commit-tree', tree, '-p', @head, '-m', "chore: #{title}", '-m', MARKER)
+                      'commit-tree', tree, '-p', @head, '-m', message + MARKER)
     pr ? assert_fresh(pr, old, selected) : assert_base
     @api.push("refs/#{ref}", old, sha)
     sha
@@ -148,7 +158,7 @@ class ReleaseWorkflow
     previous = pr && pr.dig('head', 'sha')
     status(previous, 'pending', 'Checking the latest release selection') if previous
     selected = pr ? choice(pr) : Choice.new(nil, nil, PROMPT)
-    candidate = Release.plan(selected.kind)
+    candidate = Release.plan(selected.kind) { |paths| ReleaseCredits.new(@api, @repo, @base).snapshot(paths) }
     unless candidate
       if pr
         assert_base
@@ -162,7 +172,7 @@ class ReleaseWorkflow
     notes = candidate.notes.length > 60_000 ? 'See CHANGELOG.md for the full release notes.' : candidate.notes
     body = "#{summary}.\n\nEdit the label to change the selection. The workflow regenerates this PR.\n\n#{notes}"
     tree = Release.tree(candidate)
-    head = update_branch(tree, title, pr, selected)
+    head = update_branch(tree, title, pr, selected, candidate.credits)
     if pr
       @api.request('PATCH', "pulls/#{pr.fetch('number')}", title: title, body: body) unless
         pr['title'] == title && pr['body'] == body
@@ -235,7 +245,7 @@ class ReleaseWorkflow
       Release.git('clone', '--quiet', '--shared', '--no-checkout', '.', dir)
       Dir.chdir(dir) do
         Release.git('checkout', '--quiet', '--detach', base)
-        expected = Release.plan(selected.kind)
+        expected = Release.plan(selected.kind) { |paths| ReleaseCredits.replay(paths, tip.fetch('message')) }
         raise 'Merged files differ from the selected release' unless expected && expected.tag == tag && Release.tree(expected) == tree
       end
     end

@@ -24,7 +24,6 @@ else
 fi
 "$lint" .github/workflows/*.yml
 bash tests/skills.sh
-bash tests/contributors.sh
 
 snapshot() {
     git -C "$1" add --all
@@ -51,6 +50,58 @@ expect_failure 'Choose a stable Git tag' "$source_repo/setup.sh" "$tmp/untagged"
 test ! -e "$tmp/untagged"
 git -C "$source_repo" tag v1.0.0
 sha=$(git -C "$source_repo" rev-parse HEAD)
+# Use the updater shipped in each legacy tag, including its Copier configuration.
+for prior in v0.1.0 v0.2.0; do
+    if git rev-parse --verify --quiet "refs/tags/$prior^{commit}" >/dev/null; then
+        git -C "$source_repo" fetch -q --no-tags "$root" "refs/tags/$prior:refs/tags/$prior"
+    else
+        echo "Skipping the $prior migration fixture because its Git tag is unavailable." >&2
+    fi
+done
+for kind in untouched generated handwritten; do
+    legacy=v0.2.0
+    if [[ $kind == untouched ]]; then legacy=v0.1.0; fi
+    git -C "$source_repo" rev-parse --verify --quiet "refs/tags/$legacy" >/dev/null || continue
+    "$source_repo/setup.sh" "$tmp/$kind" --vcs-ref "$legacy"
+    (
+        cd "$tmp/$kind"
+        printf '# Changelog\n\n## 0.0.1\n\n- Preserve the original wording.\n' >CHANGELOG.md
+        printf '\nProject-only instructions.\n' >>README.md
+        snapshot . $'feat: original project\n\nCo-authored-by: Fixture_Name <tester@example.invalid>'
+        if [[ $kind != untouched ]]; then
+            .mise/tasks/contributors/update
+            grep -qx -- '- Fixture' CONTRIBUTORS.md
+            grep -Fxq -- '- Fixture&#95;Name' CONTRIBUTORS.md
+            if [[ $kind == handwritten ]]; then
+                printf '\nThank you to the design team.\n' >>CONTRIBUTORS.md
+            fi
+            snapshot . "chore: project credits"
+            if [[ $kind == generated ]]; then
+                git clone -q --no-hardlinks . "$tmp/edited-row"
+            fi
+        fi
+        mise run setup:update
+        grep -qx '_commit: v1.0.0' .copier-answers.yml
+        git diff --exit-code HEAD -- CHANGELOG.md README.md src package.blood package.lock version.txt LICENSE
+        cmp "$root/template/.changesets/README.md" .changesets/README.md
+        test ! -e .github/workflows/contributors.yml
+        test ! -e .mise/tasks/contributors/update
+        if [[ $kind == handwritten ]]; then
+            git diff --exit-code HEAD -- CONTRIBUTORS.md
+        else
+            test ! -e CONTRIBUTORS.md
+        fi
+        if [[ $kind == generated ]]; then
+            # A manually rewritten name inside the old block must also be retained.
+            cd "$tmp/edited-row"
+            git show HEAD:CONTRIBUTORS.md | sed 's/Fixture&#95;Name/Fixture_Name/' >CONTRIBUTORS.md
+            snapshot . 'docs: customize the managed row'
+            cp "$tmp/generated/.copier-answers.yml" .
+            ruby "$tmp/generated/.mise/retire-credits.rb"
+            git diff --exit-code HEAD -- CONTRIBUTORS.md
+        fi
+    )
+done
 expect_failure 'Choose a stable Git tag' "$source_repo/setup.sh" "$tmp/untagged" --vcs-ref HEAD
 "$source_repo/setup.sh" "$tmp/tagged" --data setup_repository=team/setup
 grep -qx '_commit: v1.0.0' "$tmp/tagged/.copier-answers.yml"
@@ -70,6 +121,13 @@ generate() {
         snapshot . "feat: initial project"
         "$lint" .github/workflows/*.yml
         grep -Fq "vars.ENABLE_RELEASES == 'true'" .github/workflows/ci.yml
+        test ! -e CONTRIBUTORS.md
+        test ! -e .github/workflows/contributors.yml
+        test ! -e .mise/tasks/contributors/update
+        if git grep -qE 'contributors:update|ENABLE_CONTRIBUTORS|workflows/contributors\.yml'; then
+            echo 'Generated files still reference the retired credits task or workflow.' >&2
+            exit 1
+        fi
         jq -e '.automerge == false' renovate.json >/dev/null
         # Official license from https://www.apache.org/licenses/LICENSE-2.0.txt
         printf '%s  LICENSE\n' cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30 \
@@ -153,6 +211,7 @@ printf '\n// Local change\n' >>src/main.blood
 printf '\nProject-only instruction\n' >>AGENTS.md
 printf '\n/local-cache/\n' >>.gitignore
 printf '\nProject attribution\n' >>LICENSE
+printf '# Local acknowledgements\n' >CONTRIBUTORS.md
 expect_failure 'clean working tree' mise run setup:update
 snapshot . "feat: customize project"
 mise run release:preview >"$tmp/preview"
@@ -175,7 +234,7 @@ grep -qx 'Project-only instruction' AGENTS.md
 grep -qx 'Updated shared instruction' AGENTS.md
 grep -qx '/local-cache/' .gitignore
 grep -qx '// Local change' src/main.blood
-git diff --exit-code HEAD -- LICENSE version.txt package.blood package.lock .changesets/defaults.md CHANGELOG.md
+git diff --exit-code HEAD -- LICENSE version.txt package.blood package.lock .changesets/defaults.md CHANGELOG.md CONTRIBUTORS.md
 grep -qx 'New release file' .agents/revision.txt
 snapshot . "chore: update project template"
 mise run setup:update

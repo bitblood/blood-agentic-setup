@@ -13,7 +13,7 @@ module Release
     'change' => 'Changes', 'performance' => 'Performance', 'security' => 'Security',
     'deprecated' => 'Deprecations', 'removed' => 'Removals', 'docs' => 'Documentation'
   }.freeze
-  Plan = Struct.new(:paths, :notes, :tag)
+  Plan = Struct.new(:paths, :notes, :tag, :credits)
   class AwaitingTag < StandardError; end
 
   def command(*args, input: '')
@@ -80,13 +80,20 @@ module Release
     current_version
     entries = changes
     return nil if entries.empty?
-    groups = entries.values.group_by(&:first)
+    credits = block_given? ? yield(entries.keys) : {}
+    groups = entries.group_by { |_, (section, _)| section }
     notes = SECTIONS.map do |key, title|
       next unless groups[key]
-      items = groups[key].map { |_, text| "- #{text.gsub("\n", "\n  ")}" }
+      items = groups[key].map do |path, (_, text)|
+        logins = credits.dig(path, 1) || []
+        links = logins.map { |login| "[@#{login}](https://github.com/#{login})" }
+        separator = text.include?("\n") ? "\n\n  " : " — "
+        suffix = links.empty? ? '' : separator + links.join(', ')
+        "- #{text.gsub("\n", "\n  ")}#{suffix}"
+      end
       "### #{title}\n\n#{items.join("\n")}"
     end.compact.join("\n\n")
-    Plan.new(entries.keys, notes, bump && next_tag(bump))
+    Plan.new(entries.keys, notes, bump && next_tag(bump), credits)
   end
 
   # Always regenerate from the trusted base, never from a previous PR's files.

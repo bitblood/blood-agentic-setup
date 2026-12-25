@@ -70,11 +70,29 @@ Show a usage example when the caller requests help.
 [The format](../template/.changesets/README.md) allows a type and breaking flag.
 Include migration instructions for a breaking change. No fragment chooses a
 version. Grouping and version selection are independent. Internal refactors
-and contributor credit updates can omit a changeset.
+can omit a changeset.
 
 Use Ruby 2.6+ and `mise run release:preview` to read the notes without editing
 the project. `mise run release:preview -- --check` validates the files and
 package metadata. CI runs this check on pull requests, then checks the code.
+
+### How author links work
+
+The local preview stays offline. The hosted **Release** PR adds links to
+GitHub accounts beside each entry, for example
+
+- Show a usage example when the caller requests help. — [@ana](https://github.com/ana), [@leo](https://github.com/leo)
+
+The bot looks up the change that first added the changeset. For a PR with
+one note it credits the authors and co-authors GitHub associates with the
+PR's non-merge commits. For a PR with several notes it uses each note's
+introducing commit when that commit can be identified. Direct commits use
+their own linked accounts. A later edit to the note does not transfer credit.
+
+The workflow omits bot accounts and never derives a username from a name or
+email. A missing or ambiguous association can leave a note without links.
+Review the links on the release PR. The published release uses the reviewed
+changelog, so a second lookup cannot change the credits after merge.
 
 ### Set up GitHub
 
@@ -98,8 +116,6 @@ package metadata. CI runs this check on pull requests, then checks the code.
    run if prompted. The selection check posts directly on the generated
    commit. Manual dispatch of **Release selection** refreshes the PR from the
    default branch. Manual runs cannot publish.
-4. Set `ENABLE_CONTRIBUTORS=true` separately to propose [credit updates](contributors.md).
-   These PRs change only `CONTRIBUTORS.md`.
 
 ### Select the version and release
 
@@ -155,6 +171,14 @@ or remove and reapply the label on the next PR. Avoid rerunning publication
 for a tag that already exists.
 
 ### Upgrade from the original template
+
+Upgrading from v0.1.0 or v0.2.0 retires the standalone contributor list task
+and workflow. `mise run setup:update` removes the original boilerplate and
+recognizable generated lists when Ruby is available. It keeps customized
+acknowledgements or uncertain matches intact for manual review. A direct
+Copier update leaves an existing list in place. Keep any handwritten thanks
+and remove obsolete task links from your project-owned README. Existing
+changelogs are preserved. Future releases credit authors beside their notes.
 
 Before switching, finish or close any open Release Please PR and check existing
 tags. Carry pending user-facing notes into changesets explicitly. A clean

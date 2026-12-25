@@ -4,6 +4,8 @@ _preserve_symlinks: true
 _exclude:
   - .DS_Store
   - _licenses
+  # Copier otherwise unlinks retired template files even when edited locally.
+  - /CONTRIBUTORS.md
 _external_data:
   previous: .copier-answers.yml
 migrating_release:
@@ -19,8 +21,8 @@ _skip_if_exists:
   - src/**
   - pkg/*/src/**
   - tests/**
-  - README.md
-  - CONTRIBUTORS.md
+  # Only the project README is scaffolded once. Keep the changeset guide current.
+  - /README.md
   - CHANGELOG.md
   - version.txt
 

@@ -76,7 +76,6 @@ tarball's absolute path before running setup. For an offline run, also set
 | `mise run gate` | Check, lint and run the complete suite. CLI projects also produce a development binary |
 | `mise run build` | Build an optimized CLI executable at `dist/<project_name>` |
 | `mise run release:preview` | Check package metadata and read pending notes with Ruby 2.6+ |
-| `mise run contributors:update` | Refresh [contributor credits](docs/contributors.md) with Git and Ruby |
 
 The local daemon starts when `check` or `build` needs it. Use
 `mise run agent:start`, `mise run agent:status` and `mise run agent:stop`
@@ -156,8 +155,8 @@ trust. It applies the new template, checks for conflicts, runs setup and
 executes the verification gate. Review `git status` and `git diff` before
 committing. If Copier reports a conflict, resolve it and rerun setup and gate.
 
-- Source files, tests, lockfiles, licenses, README, contributor credits and
-  release history are scaffolded once.
+- Source files, tests, lockfiles, licenses, README and release history are
+  scaffolded once.
 - Managed comments in `AGENTS.md` and `.gitignore` identify shared sections.
   Keep local rules outside them. Copier uses a three-way merge for shared files,
   including the Blood manifests, and reports overlapping changes.
@@ -181,17 +180,16 @@ caller pins the Git revision used by Copier. Enable Renovate on the consumer
 repositories for reviewable template upgrades. Hosted runners need a reachable
 source. A path on one developer's machine only works for local upgrades.
 
-Releases and contributor PRs start disabled. To enable credit updates, set
-`ENABLE_CONTRIBUTORS=true` as a GitHub repository variable and allow GitHub Actions
-to create pull requests. Follow the [automation guide](docs/automation.md)
-and [contributors guide](docs/contributors.md) to enable either independently.
-The release workflow targets the generated package, including in a workspace.
+Releases start disabled. The release workflow targets the generated package,
+including in a workspace.
 
 ## Choose a version on the release PR
 
 Feature and fix PRs add [changesets](template/.changesets/README.md) with a type,
 a breaking-change flag and a user-facing note. `mise run release:preview`
-groups the pending notes without suggesting a version.
+groups the pending notes without suggesting a version. On GitHub, the release
+PR links the authors and co-authors GitHub can identify beside each note.
+The same credits appear in the changelog and published release.
 
 Set `ENABLE_RELEASES=true` to maintain a rolling **Release** PR. Require the
 `release-selection` status and Blood checks in GitHub branch rules before merging.
@@ -205,11 +203,11 @@ See [release setup and migration](docs/automation.md#release-pr) for the full fl
 ## Test this template
 
 Run these checks before tagging a new template release. The integration suite
-also needs jq, Ruby 2.6+ and actionlint.
+also needs jq, Ruby 2.6+ and actionlint. With local Git tags `v0.1.0` and
+`v0.2.0` it also exercises the original updater from each template.
 
 ```sh
 bash tests/skills.sh
-bash tests/contributors.sh
 mise exec github:rhysd/actionlint@1.7.12 -- bash tests/template.sh
 bash tests/consumer.sh
 ```

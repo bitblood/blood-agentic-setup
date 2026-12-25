@@ -89,6 +89,8 @@ Keep the recorded template source available.
 Add [a changeset](.changesets/README.md) for a user-facing change.
 Run `mise run release:preview` with Ruby 2.6+ to read the pending notes.
 The **Release** PR accumulates those entries without choosing a version.
+On GitHub each note links the authors and co-authors GitHub can identify.
+Those links carry through to the changelog and published release.
 
 To enable automation, allow GitHub Actions to create pull requests and set
 `ENABLE_RELEASES=true`. Require the `release-selection` status and passing
@@ -98,9 +100,6 @@ new files and merge to release. Only a verified merge can publish a tag.
 A new selection waits for any previous release tag. The bot refreshes
 the next PR after publication. If a refresh fails, run **Release selection**
 on the default branch after confirming the preceding tag exists.
-
-See [CONTRIBUTORS.md](CONTRIBUTORS.md) for project credits.
-Use `mise run contributors:update` to refresh credits locally with Git and Ruby.
 {% if project_license == "Apache-2.0" %}
 ## License
 

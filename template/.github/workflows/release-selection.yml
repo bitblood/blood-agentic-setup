@@ -3,8 +3,7 @@ name: Release selection
 on:
   push:
     branches: ['**']
-  # GitHub's approval-required exception for bot-created PRs covers
-  # pull_request, including the repository's contributor updates.
+  # GitHub's approval-required exception for bot-created PRs covers pull_request.
   pull_request:
     types: [opened, reopened, synchronize]
   pull_request_target:

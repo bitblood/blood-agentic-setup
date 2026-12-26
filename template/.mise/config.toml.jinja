@@ -1,21 +1,28 @@
-# This file belongs to the project. Template updates never change it,
-# so add your own tools and tasks here.
-[tools]
-"github:anomalyco/blood" = "0.0.23"
-"github:anveld-dev/bandage" = "0.1.0"
-
+# Shared tasks from the template. Put project-specific tasks in mise.toml.
 [tasks]
 check = "blood check --all-errors"
 lint = "blood lint ."
 bandage = ["bandage", "bandage complexity --fail-on warn"]
 test = "blood test"
 {% if project_type == 'cli' -%}
-dev = "blood run {{ project_name | replace('-', '_') }}.main --"
-build = "blood build {{ project_name | replace('-', '_') }}.main -o dist/{{ package_name }}"
+dev = "blood run {{ package_name }}.main --"
+build = "blood build {{ package_name }}.main -o dist/{{ package_slug }}"
 {% endif %}
+[tasks.layout]
+description = "Catch packages outside pkg/ that Blood would skip"
+run = '''
+set -eu
+if [ -f workspace.blood ]; then
+    git ls-files --cached --others --exclude-standard -- 'package.blood' '*/package.blood' ':!pkg/*/package.blood' |
+    while IFS= read -r file; do
+        if [ -f "$file" ]; then echo "$file is outside pkg/" >&2; exit 1; fi
+    done
+fi
+'''
+
 [tasks.gate]
 description = "Everything that must pass before a change is done. CI runs this too"
-run = [{ task = "check" }, { task = "lint" }, { task = "bandage" }, { task = "test" }{% if project_type == 'cli' %}, { task = "build" }{% endif %}]
+run = [{ task = "layout" }, { task = "check" }, { task = "lint" }, { task = "bandage" }, { task = "test" }{% if project_type == 'cli' %}, { task = "build" }{% endif %}]
 
 [tasks.pre-commit]
 description = "Fast checks before each commit. The gate does more"

@@ -1,14 +1,12 @@
 #!/usr/bin/env bash
-# Generate every layout, run its gate, then update it from a newer template.
+# Generate a CLI and a library, run its gate, then update it from a newer template.
 . "$(dirname "$0")/lib.sh"
 
 project cli &
-project cli-ws --defaults --data workspace=true &
 project lib --data project_type=library &
-project lib-ws --data project_type=library --data workspace=true &
 wait
 
-for name in cli cli-ws lib lib-ws; do
+for name in cli lib; do
     cd "$tmp/$name"
     if grep -rnE '\{%|\{\{ [a-z_]+' --exclude-dir=.git . | grep -v '\${{'; then fail "$name has unrendered template code"; fi
     for skill in .claude/skills/bb-*/; do
@@ -20,21 +18,19 @@ for name in cli cli-ws lib lib-ws; do
     echo "ok: $name gate, $(git ls-files | wc -l | tr -d ' ') files"
 done
 
-for name in cli cli-ws; do
-    cd "$tmp/$name"
-    test "$("dist/$name" Ada)" = 'Hello, Ada!' || fail "$name binary"
-    test "$(mise run dev Ada 2>/dev/null)" = 'Hello, Ada!' || fail "$name dev"
-done
+cd "$tmp/cli"
+test "$(dist/cli Ada)" = 'Hello, Ada!' || fail binary
+test "$(mise run dev Ada 2>/dev/null)" = 'Hello, Ada!' || fail dev
+test "$(mise run dev 'Ada Smith' 2>/dev/null)" = 'Hello, Ada Smith!' || fail 'dev lost quoting'
+test "$(mise run dev -- --help 2>/dev/null)" = 'Hello, --help!' || fail 'dev lost flags'
+if (cd "$tmp/lib" && mise tasks | grep -Eq '^(dev|build)( |$)'); then fail 'library has CLI tasks'; fi
 echo 'ok: the gate builds working binaries'
 
 # The Linux release build needs no system libraries. It needs musl-dev.
 if [[ $(uname -s) == Linux ]]; then
-    for name in cli cli-ws; do
-        cd "$tmp/$name"
-        mise run build --target "$(uname -m)-unknown-linux-musl" >"$tmp/log" 2>&1 || { cat "$tmp/log"; fail "$name musl"; }
-        test "$("dist/$name" Ada)" = 'Hello, Ada!' || fail "$name musl binary"
-        if ldd "dist/$name" >/dev/null 2>&1; then fail "$name needs system libraries"; fi
-    done
+    mise run build --target "$(uname -m)-unknown-linux-musl" >"$tmp/log" 2>&1 || { cat "$tmp/log"; fail musl; }
+    test "$(dist/cli Ada)" = 'Hello, Ada!' || fail 'musl binary'
+    if ldd dist/cli >/dev/null 2>&1; then fail 'the binary needs system libraries'; fi
     echo 'ok: self-contained Linux builds'
 fi
 
@@ -47,38 +43,36 @@ rejected() { # NAME TASK
     if git commit -qam bad >/dev/null 2>&1; then fail "hook accepts $1"; fi
     git checkout -q HEAD -- .
 }
-printf '\nfn unused() -> u64 { 1 }\n' >>greeting.blood
+printf '\nfn unused() -> u64 { 1 }\n' >>pkg/cli/greeting.blood
 rejected 'unused code' bandage
-printf '\npub enum CliError { Bad }\n' >>greeting.blood
+printf '\npub enum CliError { Bad }\n' >>pkg/cli/greeting.blood
 rejected 'a repeated name (cli.CliError)' lint
 grep -q lex_stutter_error "$tmp/log" || { cat "$tmp/log"; fail 'naming rule not reported'; }
 {
     printf '\nfn deep(x: u64) -> u64 {\n'
     for i in $(seq 30); do echo "    if x > $i { if x == $((i + 100)) { return $i } }"; done
     printf '    x\n}\n'
-} >>greeting.blood
-sed -i.bak 's/^    let clean = name.trim()$/&\n    if deep(clean.len()) == 7 { return .None }/' greeting.blood && rm greeting.blood.bak
+} >>pkg/cli/greeting.blood
+sed -i.bak 's/^    let clean = name.trim()$/&\n    if deep(clean.len()) == 7 { return .None }/' pkg/cli/greeting.blood && rm pkg/cli/greeting.blood.bak
 mise run check >"$tmp/log" 2>&1 || { cat "$tmp/log"; fail 'complexity example does not compile'; }
 rejected 'complex code' bandage
 grep -q deep "$tmp/log" || { cat "$tmp/log"; fail 'complexity not reported'; }
 echo '' >>README.md && git commit -qam 'docs: fine' || fail 'hook rejects good code'
 echo 'ok: bad code is rejected by the checks and the hook'
 
-# Another project can install both kinds of library from a tag.
+# Another project can install a library from a tag.
 git -C "$tmp/lib" tag v1.0.0
-git -C "$tmp/lib-ws" tag v1.0.0
-cd "$tmp/cli"
-mise exec -- blood pkg add "file://$tmp/lib" --tag v1.0.0 --name lib >/dev/null
-mise exec -- blood pkg add "file://$tmp/lib-ws" --tag v1.0.0 --name lib_ws --path pkg/lib_ws >/dev/null
+cd "$tmp/cli/pkg/cli"
+mise exec -- blood pkg add "file://$tmp/lib" --tag v1.0.0 --name lib --path pkg/lib >/dev/null
 cat >library_integration_tests.blood <<'B'
 namespace cli
 
-test "tagged libraries" {
+test "tagged library" {
     assert lib.greeting("Ada") == .Some("Hello, Ada!")
-    assert lib_ws.greeting("Ada") == .Some("Hello, Ada!")
 }
 B
-mise run test -k 'tagged libraries' -x 2>&1 | grep -q 'passed=1 failed=0' || fail 'tagged libraries'
+cd "$tmp/cli"
+mise run test -k 'tagged library' -x 2>&1 | grep -q 'passed=1 failed=0' || fail 'tagged library'
 (
     # A new computer or a CI machine starts with an empty cache.
     export BLOOD_CACHE_DIR="$tmp/fresh"
@@ -88,23 +82,55 @@ mise run test -k 'tagged libraries' -x 2>&1 | grep -q 'passed=1 failed=0' || fai
 for workflow in ci release; do
     grep -A1 'blood pkg fetch' ".github/workflows/$workflow.yml" | grep -q 'mise run gate' || fail "$workflow does not fetch"
 done
-echo 'ok: tagged libraries install, also with an empty cache'
+echo 'ok: a tagged library installs, also with an empty cache'
+
+# A library can grow into a mixed workspace without changing any tasks.
+cp -R "$tmp/lib" "$tmp/two" && cd "$tmp/two/pkg"
+mise exec -- blood new --lib extra >/dev/null && mise exec -- blood new my-tool >/dev/null
+cd ..
+mise run gate >"$tmp/log" 2>&1 || { cat "$tmp/log"; fail 'gate with more packages'; }
+test ! -e dist || fail 'library gate built a CLI'
+test "$(mise exec -- blood run my_tool.main 2>/dev/null)" = 'hello from my_tool' || fail 'explicit CLI entry'
+mise exec -- blood build my_tool.main -o dist/my-tool || fail 'explicit build'
+test "$(dist/my-tool)" = 'hello from my_tool' || fail 'explicit binary'
+mise exec -- blood new --lib apps/misplaced >/dev/null
+if mise run gate >"$tmp/log" 2>&1; then fail 'gate missed a misplaced package'; fi
+grep -q 'apps/misplaced/package.blood.*outside pkg/' "$tmp/log" || { cat "$tmp/log"; fail 'wrong directory not explained'; }
+rm -r apps
+printf '\ntest "extra fails" { assert 1 == 2 }\n' >>pkg/extra/extra_tests.blood
+sed -i.bak '1s/^/namespace extra\n/' pkg/extra/extra_tests.blood && rm pkg/extra/extra_tests.blood.bak
+if mise run test >"$tmp/log" 2>&1; then fail 'a new package is not tested'; fi
+grep -q 'extra fails' "$tmp/log" || { cat "$tmp/log"; fail 'a new package is not tested'; }
+echo 'ok: new packages in pkg/ are part of the gate'
+
+project hello-tools
+cd "$tmp/hello-tools"
+grep -q 'name: "hello_tools"' pkg/hello-tools/package.blood || fail 'CLI manifest name'
+grep -q 'entry: "hello_tools.main"' pkg/hello-tools/package.blood || fail 'CLI entry'
+mise run build >"$tmp/log" 2>&1 || { cat "$tmp/log"; fail 'hyphenated build'; }
+test "$(dist/hello-tools Ada)" = 'Hello, Ada!' || fail 'hyphenated binary'
+project text-tools --data project_type=library
+cd "$tmp/text-tools"
+grep -q 'name: "text_tools"' pkg/text-tools/package.blood || fail 'library manifest name'
+grep -q -- '--name text_tools --path pkg/text-tools' README.md || fail 'library install path'
+grep -Fq 'public_packages = ["text_tools"]' bandage.toml || fail 'public package name'
+echo 'ok: hyphenated folders and binaries, underscored packages'
 
 # Cleaning removes only this project's cache, or those of deleted projects.
 cd "$tmp/lib"
 store() { grep -lsF "\"physical_path\":\"$1\"" "$tmp"/cache/v1/ws/*/origin; }
-store "$tmp/lib" >/dev/null && store "$tmp/lib-ws" >/dev/null || fail 'no cache to clean'
+store "$tmp/lib" >/dev/null && store "$tmp/two" >/dev/null || fail 'no cache to clean'
 mkdir -p .blood
 mise run clean >/dev/null 2>&1 || fail clean
 if store "$tmp/lib" >/dev/null; then fail 'clean kept the cache'; fi
 test ! -e .blood || fail 'clean kept .blood'
-store "$tmp/lib-ws" >/dev/null || fail 'clean removed the cache of another project'
+store "$tmp/two" >/dev/null || fail 'clean removed the cache of another project'
 test -z "$(git status --porcelain)" || fail 'clean changed project files'
 mise run gate >/dev/null 2>&1 || fail 'gate after clean'
-mv "$tmp/lib-ws" "$tmp/moved"
+mv "$tmp/two" "$tmp/moved"
 mise run clean-cache >/dev/null 2>&1 || fail clean-cache
-if store "$tmp/lib-ws" >/dev/null; then fail 'clean-cache kept a deleted project'; fi
-store "$tmp/lib" >/dev/null && store "$tmp/cli-ws" >/dev/null || fail 'clean-cache removed a live project'
+if store "$tmp/two" >/dev/null; then fail 'clean-cache kept a deleted project'; fi
+store "$tmp/lib" >/dev/null && store "$tmp/cli" >/dev/null || fail 'clean-cache removed a live project'
 echo 'ok: clean and clean-cache'
 
 # Existing projects keep their files and get what is missing.
@@ -112,8 +138,8 @@ blood() { (cd "$tmp/cli" && mise which blood); }
 blood=$(blood)
 mkdir "$tmp/old" && cd "$tmp/old"
 "$blood" new my-app >/dev/null && "$blood" new --lib my_lib >/dev/null
-"$blood" new --workspace ws >/dev/null && mkdir ws/apps && (cd ws/apps && "$blood" new tool >/dev/null)
-sed -i.bak 's/members: \[\]/members: ["apps\/*"]/' ws/workspace.blood && rm ws/workspace.blood.bak
+"$blood" new --workspace ws >/dev/null && mkdir ws/pkg && (cd ws/pkg && "$blood" new tool >/dev/null)
+sed -i.bak 's/members: \[\]/members: ["pkg\/**"]/' ws/workspace.blood && rm ws/workspace.blood.bak
 adopt() { bash "$root/setup.sh" . --defaults "$@" >"$tmp/log" 2>&1; }
 for name in my-app my_lib ws; do
     cd "$tmp/old/$name"
@@ -123,6 +149,9 @@ for name in my-app my_lib ws; do
     git checkout -q .
     if [[ $name == ws ]]; then adopt --data project_name=tool; else adopt; fi || { cat "$tmp/log"; fail "adopt $name"; }
     test -z "$(git diff --name-only)" || fail "setup changed files of $name"
+    if grep -q 'No package is called' "$tmp/log"; then fail "$name not recognized"; fi
+    if [[ $name == ws ]]; then ! grep -q 'move its files' "$tmp/log"; else grep -q "move its files to pkg/${name//_/-} " "$tmp/log"; fi ||
+        { cat "$tmp/log"; fail 'pkg/ not explained'; }
     grep -q '  AGENTS.md.new' "$tmp/log" && test -f AGENTS.md.new || fail 'merge not explained'
     test -z "$(find . -name 'greeting*' -o -name 'LICENSE*')" || fail 'example or license added to existing code'
     mise run gate >"$tmp/log" 2>&1 || { cat "$tmp/log"; fail "adopted $name gate"; }
@@ -137,7 +166,7 @@ ln -s ../.agents/skills .claude/skills; ln -s README.md CLAUDE.md
 adopt || { cat "$tmp/log"; fail 'adopt a folder without code'; }
 test "$(cat README.md)" = '# Mine' && test ! -e LICENSE && test ! -e README.md.new || fail 'README or license replaced'
 test ! -e CODE_OF_CONDUCT.md && test "$(cat .github/CODE_OF_CONDUCT.md)" = 'Be nice' || fail 'code of conduct replaced'
-test -L CLAUDE.md && test -L .claude/skills && test -f package.blood || fail 'links replaced or project missing'
+test -L CLAUDE.md && test -L .claude/skills && test -f pkg/links/package.blood || fail 'links replaced or project missing'
 grep -q 'Read `.agents' .agents/skills/bb-plan/SKILL.md && fail 'pointer written through a link'
 echo 'ok: existing projects are set up without changing their files'
 
@@ -161,8 +190,8 @@ fi
 echo 'ok: CLI publishing is added and removed by an update'
 
 # A template update brings new shared files and keeps everything the project owns.
-cd "$tmp/cli-ws"
-printf '\n[tasks]\nmine = "echo my own task"\n' | sed '1,2d' >"$tmp/mine"
+cd "$tmp/cli"
+printf 'mine = "echo my own task"\ndev = "echo local override"\n' >"$tmp/mine"
 sed -i.bak "/^\[tasks\]/r $tmp/mine" mise.toml && rm mise.toml.bak
 mkdir -p .mise/tasks && printf '#!/bin/sh\necho my script\n' >.mise/tasks/script && chmod +x .mise/tasks/script
 echo 'Our own rule.' >>AGENTS.md
@@ -171,13 +200,16 @@ echo 'Our own conduct.' >CODE_OF_CONDUCT.md
 commit . 'feat: own tasks'
 cp mise.toml "$tmp/mise.before"
 cd "$tmp/template"
-echo '# changed' >>template/mise.toml.jinja
+echo '# changed' >>template/mise.toml
+echo '# shared change' >>template/.mise/config.toml.jinja
 sed -i.bak 's/^## Start$/## Start here/' template/AGENTS.md && rm template/AGENTS.md.bak
 echo '/new-ignore/' | cat - template/.gitignore >x && mv x template/.gitignore
 commit . update
-cd "$tmp/cli-ws"
+cd "$tmp/cli"
 update
 cmp mise.toml "$tmp/mise.before" || fail 'update changed mise.toml'
+grep -q '^# shared change$' .mise/config.toml || fail 'shared tasks were not updated'
+test "$(mise run dev 2>/dev/null)" = 'local override' || fail 'project task did not override the shared task'
 test "$(mise run mine 2>/dev/null)" = 'my own task' || fail 'own task'
 test "$(mise run script 2>/dev/null)" = 'my script' || fail 'own script'
 grep -q '^## Start here$' AGENTS.md || fail 'AGENTS.md was not updated'
@@ -188,6 +220,6 @@ echo 'ok: update keeps own tasks, scripts and rules'
 cd "$tmp/old/my-app"
 update
 grep -q '^## Start here$' AGENTS.md || fail 'adopted project was not updated'
-test "$(git diff --name-only | sort | tr '\n' ' ')" = '.copier-answers.yml .gitignore AGENTS.md ' || fail 'update changed other files'
+test "$(git diff --name-only | LC_ALL=C sort | tr '\n' ' ')" = '.copier-answers.yml .gitignore .mise/config.toml AGENTS.md ' || fail 'update changed other files'
 test -z "$(git status --porcelain | grep '^??')" || fail 'update added files'
 echo 'ok: update of an adopted project'

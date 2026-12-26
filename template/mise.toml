@@ -1,0 +1,8 @@
+# This file belongs to the project. Template updates never change it,
+# so add your own tools and tasks here.
+[tools]
+"github:anomalyco/blood" = "0.0.23"
+"github:anveld-dev/bandage" = "0.1.0"
+
+[tasks]
+# Add project tasks here. Shared defaults live in .mise/config.toml.

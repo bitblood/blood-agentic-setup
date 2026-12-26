@@ -1,17 +1,16 @@
 # {{ project_name }}
 
-{% set package = project_name | replace('-', '_') -%}
 {% if project_type == 'cli' -%}
-`{{ package_name }} Ada` prints `Hello, Ada!`.
+`{{ package_slug }} Ada` prints `Hello, Ada!`.
 {% else -%}
-`{{ package }}.greeting(" Ada ")` returns `.Some("Hello, Ada!")`. A blank name returns `.None`.
+`{{ package_name }}.greeting(" Ada ")` returns `.Some("Hello, Ada!")`. A blank name returns `.None`.
 
 ## Install
 
 Once a version is released, run this in your app's folder:
 
 ```sh
-blood pkg add https://github.com/{{ github_owner or 'your-org' }}/{{ project_name }}.git --tag v0.1.0 --name {{ package }}{% if workspace %} --path {{ member_path }}{% endif %}
+blood pkg add https://github.com/{{ github_owner or 'your-org' }}/{{ project_name }}.git --tag v0.1.0 --name {{ package_name }} --path pkg/{{ package_slug }}
 ```
 {% endif %}{% if project_type == 'cli' %}
 ## Install
@@ -28,20 +27,22 @@ See the [latest release](https://github.com/{{ github_owner or 'your-org' }}/{{ 
 {% endif %}{% endif %}
 ## Develop
 
-You need [mise](https://mise.jdx.dev/) and Clang 16+. mise installs the rest.
+You need Git, [mise](https://mise.jdx.dev/) and Clang 16+. mise installs Blood and Bandage.
 
 ```sh
 mise trust
 mise run setup   # get dependencies, the official Blood skill and the pre-commit hook
-mise run gate    # check, lint, Bandage, tests{% if project_type == 'cli' %} and build{% endif %}
+mise run gate    # check and test all packages
 {% if project_type == 'cli' -%}
 mise run dev Ada # run the current code without a build
 {% endif -%}
 ```
 {% if project_type == 'cli' %}
-The gate also builds `dist/{{ package_name }}`. To try it from other folders, link it once: `ln -s "$PWD/dist/{{ package_name }}" ~/.local/bin/`. Then `mise run build` updates it.
+The CLI entry `{{ package_name }}.main` is declared in `pkg/{{ package_slug }}/package.blood` and defined in `pkg/{{ package_slug }}/main.blood`. The gate also builds `dist/{{ package_slug }}`. To try it from other folders, link it once: `ln -s "$PWD/dist/{{ package_slug }}" ~/.local/bin/`. Then `mise run build` updates it.
 {% endif %}
-Add your own commands to `mise.toml`. Coding agents start from [AGENTS.md](AGENTS.md).
+Add packages with `mise exec -- blood new pkg/my-tool` or `mise exec -- blood new --lib pkg/text-tools`. Run an additional CLI by its entry point with `mise exec -- blood run my_tool.main`.
+
+Add your own commands to `mise.toml`. Shared tasks live in `.mise/config.toml`. Coding agents start from [AGENTS.md](AGENTS.md).
 {% if project_license == "Apache-2.0" %}
 ## License
 

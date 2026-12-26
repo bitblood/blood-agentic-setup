@@ -1,4 +1,4 @@
-namespace {{ project_name | replace('-', '_') }}
+namespace {{ package_name }}
 
 test "no arguments uses the default greeting" {
     provide { std.sys.Env.Test, std.sys.Stdio.Capture } {
@@ -22,6 +22,6 @@ test "extra arguments print usage on stderr" {
         std.sys.Env.Test.push_arg("Grace")
         assert main()? == 2
         assert std.sys.Stdio.Capture.stdout_text()?.is_empty()
-        assert std.sys.Stdio.Capture.stderr_text()? == "Usage: {{ package_name }} [name]\n"
+        assert std.sys.Stdio.Capture.stderr_text()? == "Usage: {{ package_slug }} [name]\n"
     }
 }

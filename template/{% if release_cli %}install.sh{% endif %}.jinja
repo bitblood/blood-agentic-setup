@@ -1,10 +1,10 @@
 #!/bin/sh
-# Install {{ package_name }}: sh install.sh [VERSION]
+# Install {{ package_slug }}: sh install.sh [VERSION]
 # Set INSTALL_DIR to use another folder than ~/.local/bin.
 # Each release includes this file, with the address of its repository.
 set -eu
 
-name={{ package_name }}
+name={{ package_slug }}
 repo={{ github_owner or 'OWNER' }}/{{ project_name }}
 
 fail() { echo "$name: $*" >&2; exit 1; }

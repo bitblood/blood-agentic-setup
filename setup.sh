@@ -6,15 +6,16 @@ usage() {
     cat <<'HELP'
 Usage: bash setup.sh DESTINATION [--defaults] [--data KEY=VALUE]... [--vcs-ref REF]
 Examples:
-  bash setup.sh my-lib --data project_type=library --data workspace=true
+  bash setup.sh my-lib --data project_type=library
   bash setup.sh . --defaults
   bash setup.sh my-cli --data github_owner=my-org --data 'release_cli=[linux, macos]'
 
 DESTINATION is a new or an existing folder; use . for the current one.
 Existing files never change. If one differs from the template, the template's
 version is added next to it as NAME.new for you to merge.
-Asks for each option without --data. With --defaults, or without a terminal,
-it asks nothing.
+Asks for the name, GitHub owner, first package type and license. Use --data
+to supply answers or enable CLI downloads. With --defaults, or without a
+terminal, it asks nothing.
 Defaults to https://github.com/bitblood/blood-agentic-setup.git for setup
 and updates. Set BLOOD_SETUP_SOURCE to use a fork or a local checkout.
 HELP
@@ -78,16 +79,16 @@ field() { sed -n "s/^ *$1: *\"\([^\"]*\)\".*/\1/p" "$2" | head -1; }
 code=no entry=
 if [[ -f "$destination/workspace.blood" ]]; then
     code=yes
-    default workspace true
 elif [[ -f "$destination/package.blood" ]]; then
     code=yes
     entry=$(field entry "$destination/package.blood")
-    default workspace false
     default project_name "$(field name "$destination/package.blood")"
     default project_type "$([[ -n $entry ]] && echo cli || echo library)"
 fi
 # Do not choose a license for existing code without asking.
 [[ $code == no || $ask == yes ]] || default project_license ''
+# Leave the platform question for the first release.
+default release_cli '[]'
 
 # Create the files in a temporary folder first, so a mistake changes nothing.
 tmp=$(mktemp -d)
@@ -97,9 +98,12 @@ new=$tmp/$(basename "$destination")
 options+=(--vcs-ref "${revision:-HEAD}")
 [[ $ask == yes ]] || options+=(--defaults)
 uvx --from copier==9.19.2 copier copy --quiet "${options[@]}" "$source_repo" "$new"
-if [[ -n $entry && -f "$new/mise.toml" ]]; then
-    sed "s/^\(dev = \"blood run\|build = \"blood build\) [^ ]*/\1 $entry/" "$new/mise.toml" >"$tmp/mise.toml"
-    mv "$tmp/mise.toml" "$new/mise.toml"
+
+# Preserve a custom namespace when adopting an existing CLI.
+if [[ -n $entry ]]; then
+    [[ $entry =~ ^[a-zA-Z_][a-zA-Z0-9_.]*$ ]] || stop "Invalid Blood entry: $entry"
+    sed -E "s/^(dev = \"blood run|build = \"blood build) [^ ]*/\1 $entry/" "$new/.mise/config.toml" >"$tmp/tasks"
+    mv "$tmp/tasks" "$new/.mise/config.toml"
 fi
 
 linked() { # FILE: is it, or a folder above it, a symbolic link?
@@ -113,7 +117,10 @@ linked() { # FILE: is it, or a folder above it, a symbolic link?
 merge=() links=()
 while IFS= read -r file; do
     if [[ $code == yes ]]; then
-        case $file in *.blood|package.lock|README.md|*/LICENSE) continue ;; esac
+        case $file in
+            workspace.blood) [[ ! -f "$destination/package.blood" && ! -f "$destination/workspace.blood" ]] || continue ;;
+            *.blood|package.lock|README.md|*/LICENSE) continue ;;
+        esac
     fi
     case $file in
         LICENSE) [[ -z $(find "$destination" -maxdepth 1 \( -iname 'licen[sc]e*' -o -iname 'copying*' \)) ]] || continue ;;
@@ -144,11 +151,11 @@ if ((${#links[@]})); then
     printf '\nNot added, because you have a link there. Blood refuses links inside a package:\n'
     printf '  %s\n' "${links[@]}"
 fi
-if [[ $code == yes ]]; then
-    manifest=$(cd "$new" && find . -name package.blood | sed 's|^\./||')
-    if [[ ! -f "$destination/$manifest" ]]; then
-        printf '\nThere is no %s. Correct the names in mise.toml and bandage.toml.\n' "$manifest"
-    fi
+if [[ $code == yes && -f "$destination/package.blood" && ! -f "$destination/workspace.blood" ]]; then
+    name=$(basename "$new"/pkg/*)
+    printf '\nYour package works where it is. New projects keep every package in pkg/. To do the same,\n'
+    printf 'move its files to pkg/%s and add a workspace.blood with:\n' "$name"
+    sed 's/^/  /' "$new/workspace.blood"
 fi
 printf '\nReview the files, then run:\n'
 printf '  cd %q\n  mise trust\n  mise run setup\n  mise run gate\n' "$destination"

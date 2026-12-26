@@ -1,9 +1,9 @@
-namespace {{ project_name | replace('-', '_') }}
+namespace {{ package_name }}
 
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
     let args = std.os.args()
     if args.len() > 1 {
-        std.sys.Stdio.eprintln("Usage: {{ package_name }} [name]")
+        std.sys.Stdio.eprintln("Usage: {{ package_slug }} [name]")
         return 2
     }
     let .Some(line) = greeting(args.get(0) ?? "world") else {

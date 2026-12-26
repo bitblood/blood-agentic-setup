@@ -7,7 +7,8 @@ Run `mise run setup` once. It downloads the dependencies and the official Blood 
 | Command | Use |
 | --- | --- |
 | `mise run test -k NAME -x` | Run matching tests while you work |
-| `mise run dev ARGS` | Run a CLI from its current code |
+| `mise run dev ARGS` | Run the selected CLI. For another, use `blood run my_tool.main -- ARGS` |
+| `mise run build` | Build the selected CLI into `dist/` |
 | `mise run gate` | Everything that must pass. CI runs the same |
 | `mise tasks` | List all commands, including this project's own |
 
@@ -39,7 +40,8 @@ Read the file if your tool does not load skills by itself.
 ## Code rules
 
 - Keep functions under 150 lines, files under 1,500 lines and cognitive complexity under 50. Split by responsibility.
-- Put source files beside `package.blood`. In a workspace, libraries live in `pkg/` and apps in `apps/`.
+- Keep each workspace package in its own folder in `pkg/`. Run `blood new --lib pkg/text-tools` for a library or `blood new pkg/my-tool` for a CLI. Blood checks and tests both automatically.
+- Use hyphens for directories and binaries (`my-tool`), underscores for package names and namespaces (`my_tool`). A CLI declares its `entry` in `package.blood`.
 - Name files in `snake_case`. Test `decoder.blood` in `decoder_tests.blood`, in the same folder and namespace.
 - Ask for the fewest permissions in `caps`. Run `blood pkg add` in the folder of the package that needs it.
 - Do not commit symlinks. Blood cannot install a package that contains one.
@@ -57,6 +59,7 @@ Read the file if your tool does not load skills by itself.
 
 ## Maintain
 
+- Add project tasks to `mise.toml`. Shared tasks in `.mise/config.toml` come from the template.
 - **Release:** merging `releases/v1.2.0.md` publishes v1.2.0 with that text. Other merges publish nothing.
 - **Update the shared files:** commit your work, then run `uvx copier update --defaults`. It never touches your code, README, `package.blood`, `mise.toml`, `bandage.toml` or `blood-lint.json`.
 

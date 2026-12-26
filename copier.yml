@@ -45,27 +45,21 @@ github_owner:
     {% if github_owner and not (github_owner | regex_search('^[A-Za-z0-9][A-Za-z0-9-]*\\Z')) %}Use only the name, such as bitblood.{% endif %}
 project_type:
   type: str
+  help: What should the first package be?
   choices: [cli, library]
   default: cli
-workspace:
-  type: bool
-  default: false
-  help: Create a workspace with a library in pkg/ or a CLI in apps/
 package_name:
   type: str
   when: false
-  default: "{{ project_name | replace('_', '-') if project_type == 'cli' else project_name | replace('-', '_') }}"
+  default: "{{ project_name | replace('-', '_') }}"
   validator: >-
     {% if 'package_name' in _copier_conf.data %}Use project_name to select the package name.{% endif %}
-member_path:
+package_slug:
   type: str
   when: false
-  default: >-
-    {%- if workspace -%}
-    {{ ('apps/' if project_type == 'cli' else 'pkg/') ~ package_name }}
-    {%- endif -%}
+  default: "{{ project_name | replace('_', '-') }}"
   validator: >-
-    {% if 'member_path' in _copier_conf.data %}The member path follows the selected layout.{% endif %}
+    {% if 'package_slug' in _copier_conf.data %}Use project_name to select the package folder.{% endif %}
 release_cli:
   type: str
   when: "{{ project_type == 'cli' }}"

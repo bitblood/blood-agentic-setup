@@ -1,4 +1,4 @@
-namespace {{ project_name | replace('-', '_') }}
+namespace {{ package_name }}
 
 test "greeting accepts a name" {
     assert greeting(" Ada ") == .Some("Hello, Ada!")

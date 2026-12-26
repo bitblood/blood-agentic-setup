@@ -1,6 +1,6 @@
 Package {
     name: "{{ package_name }}"
-{% if project_type == "cli" %}    entry: "{{ project_name | replace('-', '_') }}.main"
+{% if project_type == "cli" %}    entry: "{{ package_name }}.main"
     caps: [.Env, .Stdio]
 {% else %}    caps: []
 {% endif %}}

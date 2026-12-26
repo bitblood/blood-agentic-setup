@@ -164,9 +164,9 @@ Then:
 
 **Check:** `git diff` shows only your merges, and the gate ends without an error.
 
-Setup leaves all code in place. A standalone package in the main folder keeps working. If packages already exist under `pkg/`, setup supplies a missing `workspace.blood`. In a workspace, move any packages outside `pkg/` there and update `workspace.blood` before running the gate.
+Setup leaves all code in place. A standalone package in the main folder keeps working. If packages already exist under `pkg/`, setup supplies a missing `workspace.blood` and lists nested packages outside the isolated fixture directories. Keep workspace packages under `pkg/`. Standalone examples can live in `examples/`. Review [workspace membership](#workspace-membership-and-tests) before running the gate.
 
-Setup reads the package names and uses `entry` to identify CLIs. For CLI tasks and releases it defaults to the first CLI alphabetically, or the first library if there are no CLIs. Select another with `--data project_name=tool`. Blood checks and tests all workspace members. The gate builds only the selected CLI.
+Setup reads the package names and uses `entry` to identify CLIs. For CLI tasks and releases it defaults to the first CLI alphabetically, or the first library if there are no CLIs. When `pkg/` exists, setup looks there for the product. It skips untracked files ignored by Git. If it finds only isolated fixtures, it stops without writing files. Automatic selection skips standalone examples, `pkg/bdev/`, `pkg/bench/` and packages under `pkg/*-testkit/`. Select a specific package with `--data project_name=tool`. Blood checks and tests all workspace members. The gate builds only the selected CLI.
 
 Releases continue from your latest `v1.2.3` tag. In `releases/`, only files named like `v1.2.0.md` and a `README.md` may exist.
 
@@ -175,7 +175,7 @@ Releases continue from your latest `v1.2.3` tag. In `releases/`, only files name
 | File | Use |
 | --- | --- |
 | `pkg/` | Your code. Each library or CLI has its own folder, such as `pkg/hello-tools` |
-| `workspace.blood` | Tells Blood to use every package in `pkg/` |
+| `workspace.blood` | Includes direct packages under `pkg/` by default |
 | `mise.toml` | Tool versions and your own tasks |
 | `.mise/config.toml` | Shared commands, updated by Copier |
 | `AGENTS.md`, `CLAUDE.md` | Rules for coding agents |
@@ -196,7 +196,7 @@ Releases continue from your latest `v1.2.3` tag. In `releases/`, only files name
 | `blood lint .`: warnings and errors. Its "advice" is printed but passes | Yes | Yes |
 | Bandage: unused code, unused dependencies, cycles, complexity over 50 | Yes | Yes |
 | Tests | No | Yes |
-| Check for workspace packages outside `pkg/` | No | Yes |
+| Check package locations, membership and fixture isolation | No | Yes |
 | `blood build` for the selected CLI | No | Yes |
 
 Blood has no formatter yet, and nothing checks `snake_case`. The limits of 150 lines per function and 1,500 per file are written rules in `AGENTS.md`. To customize what runs before a commit, define `pre-commit` in `mise.toml`.
@@ -217,6 +217,32 @@ To use your build from other folders, link it once with `ln -s "$PWD/dist/hello-
 A CLI declares its entry point in `pkg/hello-tools/package.blood` with `entry: "hello_tools.main"`. This names `pub fn main()` in the `hello_tools` namespace, typically in `pkg/hello-tools/main.blood`.
 
 The template writes that entry into `dev` and `build` in `.mise/config.toml`. Library projects omit both tasks. If you change the entry later, override those tasks in `mise.toml`.
+
+## Workspace membership and tests
+
+Start with the product package. All development tools, including `pkg/bdev/`, are optional.
+
+| Location | Purpose |
+| --- | --- |
+| `pkg/my-tool/` | Library or CLI. Keep `decoder_tests.blood` beside `decoder.blood` |
+| `pkg/my-tool-testkit/` | Shared test helpers used through `test_deps` |
+| `pkg/bdev/` | Development CLI for tasks that outgrow simple commands in `mise.toml` |
+| `pkg/bdev/bench/` | Repeatable benchmarks. Keep experiments and raw measurements outside Git |
+| `consumer/`, `emulators/`, `live/` under `pkg/bdev/` | Isolated test projects with their own manifests |
+| `examples/` | Standalone examples for users |
+| `plans/` | Local notes and supporting files. Git ignores the whole directory |
+
+New workspaces include `pkg/*`, one directory deep. Add nested packages to `workspace.blood` when you create them. For example, a library with subpackages and a benchmark can use this configuration.
+
+```blood
+Workspace {
+    members: ["pkg/*", "pkg/my-library/**", "pkg/bdev/bench"]
+}
+```
+
+The recursive pattern covers only the library tree. A broad `pkg/**` would also include isolated fixtures. Run `mise run layout` to find missing packages and fixtures that accidentally joined the workspace.
+
+The gate runs workspace tests. Run standalone examples and external suites separately in isolated workspaces. Use `mise tasks` to see which commands exist. Suggested project tasks are `integration` for offline consumers, `emulators` for local services, `bench` for benchmarks and `verify` for all applicable correctness checks. Keep live writes opt-in.
 
 ## Add a package
 
@@ -334,12 +360,14 @@ Then review the changes with `git diff`, run `mise run gate` and commit. If you 
 
 | Updated, keeping your additions | Never touched |
 | --- | --- |
-| Shared tasks in `.mise/config.toml`, skills, `AGENTS.md`, `CLAUDE.md`, `.gitignore`, workflows, `release.sh`, `install.sh` | Code, README, license, `package.blood`, `mise.toml`, `bandage.toml`, `blood-lint.json` |
+| Shared tasks and layout checks in `.mise/`, skills, `AGENTS.md`, `CLAUDE.md`, `.gitignore`, workflows, `release.sh`, `install.sh` | Code, README, license, `workspace.blood`, `package.blood`, `mise.toml`, `bandage.toml`, `blood-lint.json` |
 
 - To change one choice, pass it: `uvx copier update --defaults --data 'release_cli=[linux]'`. Don't edit `.copier-answers.yml` by hand.
 - Change tool versions yourself in `mise.toml`.
 - Updates come from the latest version of this template's `main`.
 - `setup.sh` is only for the first time. In a project that already has `.copier-answers.yml`, it stops and points to `copier update`.
+
+Copier preserves existing workspace members. If your project uses `pkg/**` and has isolated fixtures, narrow the pattern and list nested packages as shown in [workspace membership and tests](#workspace-membership-and-tests). Run `mise run layout` before the full gate.
 
 ### Adopt the shared tasks once
 

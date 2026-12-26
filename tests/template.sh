@@ -3,6 +3,7 @@
 . "$(dirname "$0")/lib.sh"
 
 . "$root/tests/skills.sh"
+. "$root/tests/workspace.sh"
 
 project cli &
 project lib --data project_type=library &
@@ -146,6 +147,8 @@ sed 's/^namespace tool$/namespace tool.nested/' ws/pkg/tool/main.blood >ws/pkg/t
 rm ws/pkg/tool/main.blood
 sed -i.bak 's/tool.main/tool.nested.main/' ws/pkg/tool/package.blood && rm ws/pkg/tool/package.blood.bak
 adopt() { bash "$root/setup.sh" . --defaults "$@" >"$tmp/log" 2>&1; }
+check_workspace
+check_adoption_edges
 for name in my-app my_lib ws; do
     cd "$tmp/old/$name"
     git init -q -b main; commit . 'feat: old'

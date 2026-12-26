@@ -91,6 +91,9 @@ field() { # Read a top-level string before Blood is installed.
     ' "$2"
 }
 
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
 # Choose the package used by the CLI tasks and release workflow.
 code=no
 entry=
@@ -99,21 +102,48 @@ for option in "${options[@]-}"; do
     case ${option#--data=} in project_name=*) selected=${option##*=} ;; esac
 done
 manifests=()
+nested=()
 if [[ -f "$destination/package.blood" && ! -f "$destination/workspace.blood" ]]; then
     code=yes
     manifests+=("$destination/package.blood")
 elif [[ -f "$destination/workspace.blood" || -d "$destination/pkg" ]]; then
-    search="$destination/pkg"
+    search=pkg
     if [[ -f "$destination/workspace.blood" ]]; then
         code=yes
-        search=$destination
+        [[ -d "$destination/pkg" ]] || search=.
     fi
-    while IFS= read -r -d '' manifest; do
+    # Respect ignore rules even before setup initializes a new repository.
+    repo=(git -C "$destination")
+    if [[ ! -e "$destination/.git" ]]; then
+        git init -q "$tmp/scan"
+        repo+=(--git-dir="$tmp/scan/.git" --work-tree="$destination")
+    fi
+    "${repo[@]}" ls-files -z --cached --others --exclude-standard -- \
+        "$search/package.blood" "$search/*/package.blood" >"$tmp/manifests"
+    while IFS= read -r -d '' relative; do
+        manifest=$destination/$relative
+        [[ -f "$manifest" && ! -L "$manifest" ]] || continue
+        code=yes
+        case "$relative" in
+            .blood/*|.blood-db/*|*/.blood/*|*/.blood-db/*) continue ;;
+            examples/*|bench/*|pkg/bdev/consumer/*|pkg/bdev/emulators/*|pkg/bdev/live/*) continue ;;
+        esac
+        if [[ ! -f "$destination/workspace.blood" && $relative == pkg/*/*/package.blood ]]; then
+            path=${relative%/package.blood}
+            [[ $path =~ ^[a-zA-Z0-9_./-]+$ ]] || stop "Add $path to workspace.blood before setup."
+            nested+=("$path")
+        fi
+        case "$relative" in
+            pkg/bdev/*|pkg/bench/*|pkg/*-testkit/*)
+                [[ -n $selected ]] || continue ;;
+        esac
         manifests+=("$manifest")
-    done < <(find "$search" -name .git -prune -o -type f -name package.blood -print0)
+    done <"$tmp/manifests"
+fi
+if [[ $code == yes && ${#manifests[@]} == 0 ]]; then
+    stop "No primary package found. Check pkg/ or select a workspace tool with --data project_name=NAME."
 fi
 if ((${#manifests[@]})); then
-    code=yes
     first= first_cli=
     for manifest in "${manifests[@]}"; do
         name=$(field name "$manifest")
@@ -137,13 +167,22 @@ fi
 default release_cli '[]'
 
 # Create the files in a temporary folder first, so a mistake changes nothing.
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
-new=$tmp/$(basename "$destination")
+new=$tmp/render/$(basename "$destination")
 # The latest commit on the default branch, unless --vcs-ref selects another.
 options+=(--vcs-ref "${revision:-HEAD}")
 [[ $ask == yes ]] || options+=(--defaults)
 uvx --from copier==9.19.2 copier copy --quiet "${options[@]}" "$source_repo" "$new"
+
+# Restore nested packages when adopting a pkg/ tree without a workspace.
+if ((${#nested[@]})); then
+    {
+        printf 'Workspace {\n    members: ["pkg/*"'
+        printf '%s\n' "${nested[@]}" | LC_ALL=C sort | while IFS= read -r path; do
+            printf ', "%s"' "$path"
+        done
+        printf ']\n}\n'
+    } >"$new/workspace.blood"
+fi
 
 # Preserve a custom namespace when adopting an existing CLI.
 if [[ -n $entry && $entry != "${first_cli//-/_}.main" ]]; then

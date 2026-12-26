@@ -9,14 +9,14 @@ dev = "blood run {{ package_name }}.main --"
 build = "blood build {{ package_name }}.main -o dist/{{ package_slug }}"
 {% endif %}
 [tasks.layout]
-description = "Catch packages outside pkg/ that Blood would skip"
+description = "Check workspace packages and isolated fixtures"
 run = '''
 set -eu
 if [ -f workspace.blood ]; then
-    git ls-files --cached --others --exclude-standard -- 'package.blood' '*/package.blood' ':!pkg/*/package.blood' |
+    git -c core.quotePath=false ls-files --cached --others --exclude-standard -- 'package.blood' '*/package.blood' |
     while IFS= read -r file; do
-        if [ -f "$file" ]; then echo "$file is outside pkg/" >&2; exit 1; fi
-    done
+        if [ -f "$file" ]; then printf '%s\n' "$file"; fi
+    done | awk -f .mise/layout.awk workspace.blood - >&2
 fi
 '''
 

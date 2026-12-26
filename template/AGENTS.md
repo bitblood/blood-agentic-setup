@@ -43,7 +43,8 @@ Read the file if your tool does not load skills by itself.
 ## Code rules
 
 - Keep functions under 150 lines, files under 1,500 lines and cognitive complexity under 50. Split by responsibility.
-- Keep each workspace package in its own folder in `pkg/`. Run `blood new --lib pkg/text-tools` for a library or `blood new pkg/my-tool` for a CLI. Blood checks and tests both automatically.
+- Keep each workspace package in its own folder in `pkg/`. Run `blood new --lib pkg/text-tools` for a library or `blood new pkg/my-tool` for a CLI. The default `pkg/*` covers direct packages. Add nested packages to `workspace.blood` explicitly.
+- Keep optional development tooling in `pkg/bdev/`. Run standalone `examples/` and isolated consumer, emulator and live fixtures separately from workspace tests.
 - Use hyphens for directories and binaries (`my-tool`), underscores for package names and namespaces (`my_tool`). A CLI declares its `entry` in `package.blood`.
 - Name files in `snake_case`. Test `decoder.blood` in `decoder_tests.blood`, in the same folder and namespace.
 - Ask for the fewest permissions in `caps`. Run `blood pkg add` in the folder of the package that needs it.

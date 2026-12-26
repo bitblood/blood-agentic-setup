@@ -4,7 +4,7 @@
 # Downloaded by `mise run setup`
 /.agents/skills/blood/
 # Local specs and task lists
-/plans/*.md
+/plans/
 /mise.local.toml
 .env
 .env.*

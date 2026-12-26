@@ -6,7 +6,7 @@ A small template for Blood projects: tests, one check command, skills for any co
 
 Give your agent this message:
 
-> Set up a new or existing Blood project by following "Set up a repository" in https://github.com/bitblood/blood-agentic-setup/blob/main/README.md. Ask me the questions in step 1 first.
+> Set up a new or existing Blood project by following "Set up a repository" in https://github.com/bitblood/blood-agentic-setup/blob/main/README.md. Ask me only for the choices in step 1 that the project doesn't already answer.
 
 ## Set up a repository
 
@@ -18,15 +18,16 @@ Do the steps in order. Each ends with a check; stop and fix a failed check befor
 
 ### 1. Choose
 
+For an existing Blood project, let setup detect the name and type. Keep its current license.
+
 | Question | Default |
 | --- | --- |
 | Project name: lowercase words with hyphens, such as `hello-tools` | None, ask |
-| Command-line app (`cli`) or `library`? | `cli` |
-| For a CLI: publish downloads for `linux`, `macos` or both with each release (`release_cli`)? | None, [add it later](#publish-a-cli) |
-| Several packages in one repository (`workspace`)? | `false` |
-| License: `Apache-2.0`, or empty to add your own | `Apache-2.0` |
 | GitHub owner, a user or an organization (`github_owner`) | None, ask |
-| Private or public? On GitHub's free plan, branch rules work only for public repositories | `private` |
+| First package, a command-line app (`cli`) or a `library` | `cli` |
+| License: `Apache-2.0`, or empty to add your own | `Apache-2.0` |
+
+Every project starts with a workspace. You can [add more packages](#add-a-package) at any time. Choose visibility when creating the GitHub repository and [download platforms](#publish-a-cli) when preparing a release.
 
 ### 2. Install the tools
 
@@ -50,8 +51,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/bitblood/blood-agentic-setup
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/bitblood/blood-agentic-setup/main/setup.sh |
-  bash -s -- hello-tools --defaults --data github_owner=your-name --data project_type=cli --data workspace=false \
-  --data 'release_cli=[linux, macos]' --data project_license=Apache-2.0
+  bash -s -- hello-tools --defaults --data github_owner=your-name
 ```
 
 Then:
@@ -67,7 +67,7 @@ mise run gate
 
 ### 4. Create the GitHub repository
 
-Set these two values first. All later commands use them.
+Choose `private` or `public` here. On GitHub's free plan, branch rules work only for public repositories. Ask the owner before making a repository public.
 
 ```sh
 REPO=your-name/hello-tools
@@ -157,20 +157,27 @@ bash <(curl -fsSL https://raw.githubusercontent.com/bitblood/blood-agentic-setup
 
 Then:
 
-1. Merge each `.new` file into yours and delete it. Your agent can do this. For `mise.toml`, copy the tools and tasks you miss.
+1. Merge each `.new` file into yours and delete it. Your agent can do this. For `mise.toml`, copy the tools you need. Shared commands live in `.mise/config.toml`.
 2. Run `mise trust`, `mise run setup` and `mise run gate`. Existing code may have findings; fix them, or adjust `bandage.toml` and `blood-lint.json`.
 3. Commit on a branch and open a pull request. Remove older workflows that do the same as `ci.yml` or `release.yml`.
 4. Do step [6](#6-protect-the-branch) to protect the branch.
 
 **Check:** `git diff` shows only your merges, and the gate ends without an error.
 
-**Workspaces:** pass the CLI or library to release, such as `--data project_name=tool --data project_type=cli`. It must be in `apps/` or `pkg/`; otherwise setup tells you which paths to correct. **Releases** continue from your latest `v1.2.3` tag. In `releases/`, only files named like `v1.2.0.md` and a `README.md` may exist.
+Setup leaves all code in place. A standalone package in the main folder keeps working. If packages already exist under `pkg/`, setup supplies a missing `workspace.blood`. In a workspace, move any packages outside `pkg/` there and update `workspace.blood` before running the gate.
+
+Setup reads the package names and uses `entry` to identify CLIs. For CLI tasks and releases it defaults to the first CLI alphabetically, or the first library if there are no CLIs. Select another with `--data project_name=tool`. Blood checks and tests all workspace members. The gate builds only the selected CLI.
+
+Releases continue from your latest `v1.2.3` tag. In `releases/`, only files named like `v1.2.0.md` and a `README.md` may exist.
 
 ## What you get
 
 | File | Use |
 | --- | --- |
-| `mise.toml` | Tool versions and every command |
+| `pkg/` | Your code. Each library or CLI has its own folder, such as `pkg/hello-tools` |
+| `workspace.blood` | Tells Blood to use every package in `pkg/` |
+| `mise.toml` | Tool versions and your own tasks |
+| `.mise/config.toml` | Shared commands, updated by Copier |
 | `AGENTS.md`, `CLAUDE.md` | Rules for coding agents |
 | `.agents/skills/` | Plan, design, implement, debug, secure, document, review and release. `.claude/skills/` points to them |
 | `bandage.toml`, `blood-lint.json` | Limits and lint rules |
@@ -189,31 +196,58 @@ Then:
 | `blood lint .`: warnings and errors. Its "advice" is printed but passes | Yes | Yes |
 | Bandage: unused code, unused dependencies, cycles, complexity over 50 | Yes | Yes |
 | Tests | No | Yes |
-| `blood build`, for CLIs | No | Yes |
+| Check for workspace packages outside `pkg/` | No | Yes |
+| `blood build` for the selected CLI | No | Yes |
 
-Blood has no formatter yet, and nothing checks `snake_case`. The limits of 150 lines per function and 1,500 per file are written rules in `AGENTS.md`. Change what runs before a commit in the `pre-commit` task in `mise.toml`.
+Blood has no formatter yet, and nothing checks `snake_case`. The limits of 150 lines per function and 1,500 per file are written rules in `AGENTS.md`. To customize what runs before a commit, define `pre-commit` in `mise.toml`.
 
 ## Develop
 
 | Command | Use |
 | --- | --- |
-| `mise run dev Ada` | Run the current code of a CLI. Put `--` before options: `mise run dev -- --help` |
+| `mise run dev Ada` | Pass `Ada` to the selected CLI. Use `mise run dev -- --help` for options |
 | `mise run test -k NAME` | Run matching tests |
-| `mise run build` | Build `dist/<name>` for your own computer |
+| `mise run build` | Build the selected CLI into `dist/` |
 | `mise run gate` | Everything CI checks |
 
 To use your build from other folders, link it once with `ln -s "$PWD/dist/hello-tools" ~/.local/bin/`. Each `mise run build` then updates it. You need no release to test your changes.
 
-## Your own tasks
+## CLI entry points
 
-Add them to `mise.toml`:
+A CLI declares its entry point in `pkg/hello-tools/package.blood` with `entry: "hello_tools.main"`. This names `pub fn main()` in the `hello_tools` namespace, typically in `pkg/hello-tools/main.blood`.
 
-```toml
-[tasks]
-seed = "blood run scripts.seed"
+The template writes that entry into `dev` and `build` in `.mise/config.toml`. Library projects omit both tasks. If you change the entry later, override those tasks in `mise.toml`.
+
+## Add a package
+
+A project can hold any number of libraries and CLIs. Each gets a folder in `pkg/`:
+
+```sh
+mise exec -- blood new --lib pkg/text-tools
+mise exec -- blood new pkg/my-tool
+mise run gate
 ```
 
-Longer scripts can go in `.mise/tasks/`. Template updates touch neither. To add a check to every PR, add it to `gate`.
+Use hyphens for directories and binaries, and underscores for Blood names. For example, `pkg/my-tool/package.blood` declares `my_tool` with entry `my_tool.main`. Blood checks and tests new workspace members automatically. Run or build an additional CLI by its entry point.
+
+```sh
+mise exec -- blood run my_tool.main -- Ada
+mise exec -- blood build my_tool.main -o dist/my-tool
+```
+
+If you publish another library, add its manifest name to `public_packages` in `bandage.toml`.
+
+## Your own tasks
+
+Add a line to the existing `[tasks]` section of `mise.toml`.
+
+```toml
+seed = "blood run hello_tools.seed.main"
+```
+
+This runs `pub fn main` of the namespace `hello_tools.seed`, for example in `pkg/hello-tools/seed/seed.blood`.
+
+Longer scripts can go in `.mise/tasks/`. Template updates leave your tasks alone. A task in `mise.toml` takes precedence over a shared task of the same name in `.mise/config.toml`.
 
 ## Free disk space
 
@@ -252,14 +286,20 @@ Or tell your agent "prepare a release". It reads what changed since the last ver
 
 ## Publish a CLI
 
-A new CLI project builds and tests its program but publishes only a version tag and notes. To add downloads, choose the systems when you create the project or at any time later:
+By default a release publishes a version tag and notes. Downloads use the CLI selected for `mise run build`. To include downloads for the initial CLI, choose the systems before preparing the release.
 
 ```sh
 uvx copier update                                                    # people: answer the questions
 uvx copier update --defaults --data 'release_cli=[linux, macos]'     # agents
 ```
 
-This adds `install.sh` and the build jobs to `release.yml`. Review and merge it like any change. The choice is saved in `.copier-answers.yml`; `release_cli=[]` removes everything again.
+If you started with a library or want to publish a different CLI, specify the binary name too. For example, to publish `dist/my-tool` on Linux, run this after adding the CLI.
+
+```sh
+uvx copier update --defaults --data project_type=cli --data project_name=my-tool --data 'release_cli=[linux]'
+```
+
+This adds `install.sh` and the build jobs to `release.yml`. Review and merge it like any change. Copier saves the choices in `.copier-answers.yml`. Set `release_cli=[]` to remove downloads.
 
 | Choice | Each release includes |
 | --- | --- |
@@ -294,12 +334,18 @@ Then review the changes with `git diff`, run `mise run gate` and commit. If you 
 
 | Updated, keeping your additions | Never touched |
 | --- | --- |
-| Skills, `AGENTS.md`, `CLAUDE.md`, `.gitignore`, workflows, `release.sh`, `install.sh` | Code, README, license, `package.blood`, `mise.toml`, `bandage.toml`, `blood-lint.json` |
+| Shared tasks in `.mise/config.toml`, skills, `AGENTS.md`, `CLAUDE.md`, `.gitignore`, workflows, `release.sh`, `install.sh` | Code, README, license, `package.blood`, `mise.toml`, `bandage.toml`, `blood-lint.json` |
 
 - To change one choice, pass it: `uvx copier update --defaults --data 'release_cli=[linux]'`. Don't edit `.copier-answers.yml` by hand.
-- Change tool versions yourself in `mise.toml`. New template tasks, such as `dev = "blood run NAMESPACE.main --"`, are also yours to add.
+- Change tool versions yourself in `mise.toml`.
 - Updates come from the latest version of this template's `main`.
 - `setup.sh` is only for the first time. In a project that already has `.copier-answers.yml`, it stops and points to `copier update`.
+
+### Adopt the shared tasks once
+
+Older projects define the template tasks directly in `mise.toml`. Those definitions still win after an update. Once `.mise/config.toml` appears, compare the two files. Remove the old template tasks from `mise.toml`, keeping `[tools]`, your own tasks and any intentional overrides. Keep your own `dev` and `build` if they use a custom entry point.
+
+If you still have an `apps/` directory, move its packages to `pkg/` and update workspace members and relative dependency paths. Run `mise tasks` and `mise run gate` before committing.
 
 **From the release PR to release files:** after the update, close the open "Release" PR and add a release file when you want to publish. The `release:` labels, the variable `ENABLE_RELEASES` and the setting that lets Actions create pull requests are no longer used. To keep CLI downloads, choose [`release_cli`](#publish-a-cli).
 

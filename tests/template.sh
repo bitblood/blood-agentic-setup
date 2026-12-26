@@ -9,6 +9,7 @@ wait
 for name in cli lib; do
     cd "$tmp/$name"
     if grep -rnE '\{%|\{\{ [a-z_]+' --exclude-dir=.git . | grep -v '\${{'; then fail "$name has unrendered template code"; fi
+    test -f .claude/skills/bb-git/SKILL.md || fail "missing Git skill"
     for skill in .claude/skills/bb-*/; do
         test -f ".agents/skills/$(basename "$skill")/SKILL.md" || fail "$skill points nowhere"
     done

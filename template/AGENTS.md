@@ -34,7 +34,8 @@ Read the file if your tool does not load skills by itself.
 | Find an unknown cause | `.agents/skills/bb-debug/SKILL.md` |
 | Dependencies, permissions, untrusted input, secrets | `.agents/skills/bb-security/SKILL.md` |
 | Write a README or examples | `.agents/skills/bb-readme/SKILL.md` |
-| Review a change, write a PR | `.agents/skills/bb-review/SKILL.md` |
+| Review code or a PR | `.agents/skills/bb-review/SKILL.md` |
+| Split commits, push, write or open a PR | `.agents/skills/bb-git/SKILL.md` |
 | Prepare a release | `.agents/skills/bb-release/SKILL.md` |
 
 ## Code rules

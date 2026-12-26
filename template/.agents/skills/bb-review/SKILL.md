@@ -1,6 +1,6 @@
 ---
 name: bb-review
-description: Review local changes, a branch or a pull request, or write a PR description. Use before handing back any change.
+description: Review local changes, a branch or a pull request for correctness and regressions. Use before handing back any change.
 ---
 
 # Review a change
@@ -16,9 +16,3 @@ Read the request, then the whole diff: `git diff HEAD` plus untracked files for 
 Run `mise run gate` and `bandage audit --base BASE`. Confirm a finding with `blood show --callers SYMBOL` before removing code.
 
 Report problems by impact, each with file, line, the input that triggers it and the result. If you find none, say what you could not check. When asked only for a review, change nothing.
-
-## Write the PR
-
-- **Title:** what changes, in a few words. "Add CSV export", not "refactor writer".
-- **Description:** the reason, a before/after example, the checks you ran and who is affected.
-- **Breaking change:** start the title with `Breaking:` and show the old and the new use, so it is not missed in the next release.

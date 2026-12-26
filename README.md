@@ -179,7 +179,7 @@ Releases continue from your latest `v1.2.3` tag. In `releases/`, only files name
 | `mise.toml` | Tool versions and your own tasks |
 | `.mise/config.toml` | Shared commands, updated by Copier |
 | `AGENTS.md`, `CLAUDE.md` | Rules for coding agents |
-| `.agents/skills/` | Plan, design, implement, debug, secure, document, review and release. `.claude/skills/` points to them |
+| `.agents/skills/` | Plan, design, implement, debug, secure, document, review, commit, open PRs and release. `.claude/skills/` points to them |
 | `bandage.toml`, `blood-lint.json` | Limits and lint rules |
 | `CODE_OF_CONDUCT.md` | The same one Blood uses. Change it as you like; updates keep your version |
 | `.github/workflows/ci.yml` | Runs `mise run gate` on every PR and merge, on Linux amd64 and arm64 |

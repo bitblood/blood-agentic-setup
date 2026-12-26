@@ -73,17 +73,63 @@ command -v uvx >/dev/null || { echo "Install uv (including uvx) from https://doc
 
 given() { [[ " ${options[*]-} " == *" $1="* || " ${options[*]-} " == *"--data=$1="* ]]; }
 default() { given "$1" || options+=(--data "$1=$2"); }
-field() { sed -n "s/^ *$1: *\"\([^\"]*\)\".*/\1/p" "$2" | head -1; }
+field() { # Read a top-level string before Blood is installed.
+    awk -v key="$1" '
+        {
+            while (match($0, /\/\/.+|[{}]|[a-z_]+[[:space:]]*:[[:space:]]*"[^"]*"|"[^"]*"/)) {
+                token = substr($0, RSTART, RLENGTH)
+                $0 = substr($0, RSTART + RLENGTH)
+                if (token == "{") depth++
+                if (token == "}") depth--
+                if (depth == 1 && token ~ "^" key "[[:space:]]*:") {
+                    split(token, parts, "\"")
+                    print parts[2]
+                    exit
+                }
+            }
+        }
+    ' "$2"
+}
 
-# Existing Blood code: use its name and type, and leave out the example.
-code=no entry=
-if [[ -f "$destination/workspace.blood" ]]; then
+# Choose the package used by the CLI tasks and release workflow.
+code=no
+entry=
+selected=
+for option in "${options[@]-}"; do
+    case ${option#--data=} in project_name=*) selected=${option##*=} ;; esac
+done
+manifests=()
+if [[ -f "$destination/package.blood" && ! -f "$destination/workspace.blood" ]]; then
     code=yes
-elif [[ -f "$destination/package.blood" ]]; then
+    manifests+=("$destination/package.blood")
+elif [[ -f "$destination/workspace.blood" || -d "$destination/pkg" ]]; then
+    search="$destination/pkg"
+    if [[ -f "$destination/workspace.blood" ]]; then
+        code=yes
+        search=$destination
+    fi
+    while IFS= read -r -d '' manifest; do
+        manifests+=("$manifest")
+    done < <(find "$search" -name .git -prune -o -type f -name package.blood -print0)
+fi
+if ((${#manifests[@]})); then
     code=yes
-    entry=$(field entry "$destination/package.blood")
-    default project_name "$(field name "$destination/package.blood")"
-    default project_type "$([[ -n $entry ]] && echo cli || echo library)"
+    first= first_cli=
+    for manifest in "${manifests[@]}"; do
+        name=$(field name "$manifest")
+        [[ -n $name ]] || stop "Cannot read the package name in $manifest."
+        if [[ -n $selected && ${name//_/-} != ${selected//_/-} ]]; then continue; fi
+        if [[ -z $first || $name < $first ]]; then first=$name; fi
+        candidate=$(field entry "$manifest")
+        if [[ -n $candidate && ( -z $first_cli || $name < $first_cli ) ]]; then
+            first_cli=$name
+            entry=$candidate
+        fi
+    done
+    [[ -n $first ]] || stop "No package is called $selected. Choose a name from package.blood."
+    name=${first_cli:-$first}
+    default project_name "${name//_/-}"
+    default project_type "$([[ -n $first_cli ]] && echo cli || echo library)"
 fi
 # Do not choose a license for existing code without asking.
 [[ $code == no || $ask == yes ]] || default project_license ''
@@ -100,7 +146,7 @@ options+=(--vcs-ref "${revision:-HEAD}")
 uvx --from copier==9.19.2 copier copy --quiet "${options[@]}" "$source_repo" "$new"
 
 # Preserve a custom namespace when adopting an existing CLI.
-if [[ -n $entry ]]; then
+if [[ -n $entry && $entry != "${first_cli//-/_}.main" ]]; then
     [[ $entry =~ ^[a-zA-Z_][a-zA-Z0-9_.]*$ ]] || stop "Invalid Blood entry: $entry"
     sed -E "s/^(dev = \"blood run|build = \"blood build) [^ ]*/\1 $entry/" "$new/.mise/config.toml" >"$tmp/tasks"
     mv "$tmp/tasks" "$new/.mise/config.toml"
@@ -151,7 +197,7 @@ if ((${#links[@]})); then
     printf '\nNot added, because you have a link there. Blood refuses links inside a package:\n'
     printf '  %s\n' "${links[@]}"
 fi
-if [[ $code == yes && -f "$destination/package.blood" && ! -f "$destination/workspace.blood" ]]; then
+if [[ $code == yes && ! -f "$destination/workspace.blood" ]]; then
     name=$(basename "$new"/pkg/*)
     printf '\nYour package works where it is. New projects keep every package in pkg/. To do the same,\n'
     printf 'move its files to pkg/%s and add a workspace.blood with:\n' "$name"

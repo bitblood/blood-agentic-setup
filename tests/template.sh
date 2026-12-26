@@ -140,6 +140,10 @@ mkdir "$tmp/old" && cd "$tmp/old"
 "$blood" new my-app >/dev/null && "$blood" new --lib my_lib >/dev/null
 "$blood" new --workspace ws >/dev/null && mkdir ws/pkg && (cd ws/pkg && "$blood" new tool >/dev/null)
 sed -i.bak 's/members: \[\]/members: ["pkg\/**"]/' ws/workspace.blood && rm ws/workspace.blood.bak
+mkdir ws/pkg/tool/nested
+sed 's/^namespace tool$/namespace tool.nested/' ws/pkg/tool/main.blood >ws/pkg/tool/nested/main.blood
+rm ws/pkg/tool/main.blood
+sed -i.bak 's/tool.main/tool.nested.main/' ws/pkg/tool/package.blood && rm ws/pkg/tool/package.blood.bak
 adopt() { bash "$root/setup.sh" . --defaults "$@" >"$tmp/log" 2>&1; }
 for name in my-app my_lib ws; do
     cd "$tmp/old/$name"
@@ -147,7 +151,7 @@ for name in my-app my_lib ws; do
     echo change >>AGENTS.md
     if adopt; then fail 'uncommitted changes accepted'; fi
     git checkout -q .
-    if [[ $name == ws ]]; then adopt --data project_name=tool; else adopt; fi || { cat "$tmp/log"; fail "adopt $name"; }
+    adopt || { cat "$tmp/log"; fail "adopt $name"; }
     test -z "$(git diff --name-only)" || fail "setup changed files of $name"
     if grep -q 'No package is called' "$tmp/log"; then fail "$name not recognized"; fi
     if [[ $name == ws ]]; then ! grep -q 'move its files' "$tmp/log"; else grep -q "move its files to pkg/${name//_/-} " "$tmp/log"; fi ||
@@ -159,6 +163,30 @@ for name in my-app my_lib ws; do
     if adopt; then fail 'second setup accepted'; fi
 done
 test -x "$tmp/old/my-app/dist/my-app" && test -x "$tmp/old/ws/dist/tool" || fail 'adopted CLIs not built'
+
+mkdir "$tmp/old/unrelated" && cd "$tmp/old/unrelated"
+cp -R "$tmp/text-tools/pkg" "$tmp/text-tools/workspace.blood" .
+adopt || { cat "$tmp/log"; fail 'adopt library workspace'; }
+grep -q 'project_type: library' .copier-answers.yml && grep -q 'project_name: text-tools' .copier-answers.yml || fail 'library guessed to be a CLI'
+mise run gate >"$tmp/log" 2>&1 || { cat "$tmp/log"; fail 'single library workspace'; }
+test ! -e dist || fail 'built a library'
+
+mkdir "$tmp/old/partial" && cd "$tmp/old/partial"
+cp -R "$tmp/text-tools/pkg" .
+adopt || { cat "$tmp/log"; fail 'adopt pkg/ without workspace.blood'; }
+cmp workspace.blood "$tmp/text-tools/workspace.blood" || fail 'missing workspace'
+test ! -e pkg/partial && test ! -e README.md && test ! -e LICENSE || fail 'added a starter project over existing packages'
+grep -q 'project_type: library' .copier-answers.yml || fail 'did not recognize existing pkg/'
+mise run gate >"$tmp/log" 2>&1 || { cat "$tmp/log"; fail 'gate with a restored workspace'; }
+
+mkdir "$tmp/old/mixed" && cd "$tmp/old/mixed"
+cp -R "$tmp/text-tools/pkg" "$tmp/text-tools/workspace.blood" .
+cp -R "$tmp/hello-tools/pkg/hello-tools" pkg/
+adopt --data=project_name=text-tools || { cat "$tmp/log"; fail 'choose a package by name'; }
+grep -q 'project_type: library' .copier-answers.yml || fail 'wrong package selected'
+mise run gate >"$tmp/log" 2>&1 || { cat "$tmp/log"; fail 'gate with an adopted mixed workspace'; }
+test ! -e dist || fail 'library selection built a CLI'
+test "$(mise exec -- blood run hello_tools.main -- Ada 2>/dev/null)" = 'Hello, Ada!' || fail 'explicit mixed workspace CLI'
 
 mkdir -p "$tmp/old/links/.agents/skills" "$tmp/old/links/.claude" && cd "$tmp/old/links"
 echo '# Mine' >README.md; echo MIT >LICENSE.txt; mkdir .github; echo 'Be nice' >.github/CODE_OF_CONDUCT.md

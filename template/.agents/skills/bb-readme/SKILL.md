@@ -22,11 +22,12 @@ Write for a junior developer who uses this project, not for its maintainers.
 - Say in which folder and file each step happens. Keep commands separate from their output, without a `$` prompt.
 - Explain a special term where it first appears. Say what the caller gets back, also when a value is missing.
 - For a breaking change, show the old and the new call and the version.
+- Document limits that affect a caller, including relevant defaults, memory costs and failure behavior. For measured claims, give the workload, environment and units. Distinguish measurements from guarantees.
 - Short sentences, clear headings. API details belong in `///` comments.
 
 ## Check it
 
 1. Follow the README from the top in a new, empty folder, exactly as written. Compare the output. When nothing is released yet, install from a local tag with `blood pkg add "file:///path/to/repo" --tag v0.1.0 --name NAME --path pkg/DIRECTORY`.
-2. Compile every code block, also the later ones: copy each into that folder and run `blood check`. Run the ones that show output.
+2. Compile every code block, also the later ones: copy each into that folder and run `blood check`. Run offline examples and compare any shown output. Use local fixtures for external effects. Get explicit permission before running examples that modify live services.
 
 A new user must be able to answer: where do I run this, what will I see, what can I change? Report any step or code block you could not run.

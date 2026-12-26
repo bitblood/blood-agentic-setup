@@ -13,6 +13,7 @@ Read `git status -sb`, `git diff` and `git diff --cached`. Inspect relevant new 
 
 - Each commit should explain one change and be safe to revert on its own. Keep the implementation, regression test and directly affected examples together.
 - Separate independent fixes, mechanical refactors and unrelated formatting. Two fixes with different causes usually deserve two commits.
+- Keep scratch experiments, one-off benchmark scripts and generated reports outside the repository. Review new files for accidental artifacts. Keep reusable benchmark source and intentional test fixtures with the project.
 - Stage specific paths or hunks. Check `git diff --cached` and `git diff --cached --check` before committing. Keep hooks enabled. Run relevant tests and check the remaining worktree afterward.
 
 Use a short imperative subject. If the project has no convention, choose the type by the purpose of the change.

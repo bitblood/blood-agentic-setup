@@ -2,6 +2,8 @@
 # Generate a CLI and a library, run its gate, then update it from a newer template.
 . "$(dirname "$0")/lib.sh"
 
+. "$root/tests/skills.sh"
+
 project cli &
 project lib --data project_type=library &
 wait
@@ -10,9 +12,7 @@ for name in cli lib; do
     cd "$tmp/$name"
     if grep -rnE '\{%|\{\{ [a-z_]+' --exclude-dir=.git . | grep -v '\${{'; then fail "$name has unrendered template code"; fi
     test -f .claude/skills/bb-git/SKILL.md || fail "missing Git skill"
-    for skill in .claude/skills/bb-*/; do
-        test -f ".agents/skills/$(basename "$skill")/SKILL.md" || fail "$skill points nowhere"
-    done
+    check_skills
     mise exec github:rhysd/actionlint@1.7.12 -- actionlint || fail "$name workflows"
     mise run gate >"$tmp/$name.log" 2>&1 || { cat "$tmp/$name.log"; fail "$name gate"; }
     test -z "$(git status --porcelain)" || fail "$name gate changed files"

@@ -9,6 +9,8 @@ Start with one real caller and the test that would catch a broken promise. Look 
 
 ## Decide what belongs together
 
+Start with a function in the existing package. Add a wrapper or interface when a real caller benefits from it. Wait for a concrete boundary before splitting a package.
+
 Imagine the helper is gone. If every caller must now remember a check, a cleanup or an order of calls, keep it. If it only renames another call, remove it.
 
 - **Decisions:** the library states facts, the caller decides. `greeting(name)` returns `.None` for a blank name. The CLI turns that into a message and an exit status.
@@ -18,6 +20,16 @@ Imagine the helper is gone. If every caller must now remember a check, a cleanup
 - **Tasks:** limit how many run and how much waits in a queue. Every task is joined or cancelled, also after the first error. See `blood guide concurrency`.
 - **Files:** when three files share a prefix, consider a folder: `image_decoder.blood` becomes `image/decoder.blood`. No `utils` folders.
 - **Packages:** split one only for different permissions, C code, an optional dependency or reuse by others.
+
+## Lay out a workspace
+
+Create only what the project needs. Keep existing standalone packages working.
+
+- Put libraries and CLIs in `pkg/<name>/`. Keep unit tests beside their source in `*_tests.blood`. When several packages share test helpers, use `pkg/<name>-testkit/` through `test_deps`.
+- Use `mise.toml` for simple project commands. When the project needs a development CLI, put it in `pkg/bdev/`. Prefer Blood for logic and benchmarks. Keep shell wrappers small and focused on external tools.
+- Group external consumer tests in `pkg/bdev/consumer/`, local service suites in `pkg/bdev/emulators/` and repeatable benchmarks in `pkg/bdev/bench/`. Keep user-facing examples in `examples/`. Store experiments and raw results outside the repository.
+- Check `workspace.blood` before adding manifests. Recursive globs can pull isolated fixtures into the build. Include all intended packages, run isolated consumers separately and verify the selected build and release entry still names the product. Run `mise run layout` when available. Keep standalone example manifests outside the workspace members.
+- Use `mise tasks` to discover available commands. For new suites prefer `integration` for offline consumers, `emulators` for local services, `bench` for measurements and `verify` for the gate plus applicable correctness suites. Keep live writes opt-in.
 
 ## Check the choice
 

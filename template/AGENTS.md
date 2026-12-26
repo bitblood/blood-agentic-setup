@@ -31,6 +31,8 @@ Read the file if your tool does not load skills by itself.
 | Brainstorm, write a spec, split work | `.agents/skills/bb-plan/SKILL.md` |
 | Design an API, split packages, refactor | `.agents/skills/bb-architecture/SKILL.md` |
 | Build a feature or fix a known bug | `.agents/skills/bb-implement/SKILL.md` |
+| Choose tests, cover failures or isolate consumers | `.agents/skills/bb-testing/SKILL.md` |
+| Benchmark or optimize performance | `.agents/skills/bb-performance/SKILL.md` |
 | Find an unknown cause | `.agents/skills/bb-debug/SKILL.md` |
 | Dependencies, permissions, untrusted input, secrets | `.agents/skills/bb-security/SKILL.md` |
 | Write a README or examples | `.agents/skills/bb-readme/SKILL.md` |

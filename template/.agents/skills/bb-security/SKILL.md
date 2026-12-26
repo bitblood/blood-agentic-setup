@@ -30,6 +30,10 @@ Read `package.blood`, `workspace.blood` and the `package.lock` diff together. Th
 - Keep secrets out of errors, logs, tests and command lines. Test with made-up values.
 - Blood's crypto and TLS are unaudited. Tell the user before anything in production depends on them.
 
+## Bound resource use
+
+Limit total bytes in flight as well as task count. Include queued inputs, expanded data and retry buffers. Bound retries and waiting time. Check that cancellation releases resources. When a remote change may have succeeded, preserve that uncertainty and retry only if repeating the operation is safe.
+
 ## Prove it
 
-Test one allowed and one refused case. After a refusal nothing has changed, and the message reveals nothing private. Report what remains risky and for whom.
+Test one allowed and one refused case. Verify that local rejection precedes side effects and that errors reveal nothing private. Report what remains risky and for whom.

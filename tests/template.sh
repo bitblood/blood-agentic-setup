@@ -11,6 +11,7 @@ wait
 
 for name in cli lib; do
     cd "$tmp/$name"
+    test -s LICENSE && test -z "$(find pkg -name LICENSE)" || fail "$name should have a license only at the root"
     if grep -rnE '\{%|\{\{ [a-z_]+' --exclude-dir=.git . | grep -v '\${{'; then fail "$name has unrendered template code"; fi
     test -f .claude/skills/bb-git/SKILL.md || fail "missing Git skill"
     check_skills

@@ -27,6 +27,11 @@ jobs:
           persist-credentials: false
       - run: bash .github/release.sh check
       - uses: jdx/mise-action@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+      - name: Annotate new Bandage findings
+        if: github.event_name == 'pull_request' && matrix.arch == 'amd64'
+        env:
+          BANDAGE_BASE: ${{ github.event.pull_request.base.sha }}
+        run: mise exec -- bandage audit --format github --fail-on never
       - run: mise exec -- blood pkg fetch
       - run: mise run gate
 

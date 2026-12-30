@@ -2,7 +2,7 @@
 [tasks]
 check = "blood check --all-errors"
 lint = "blood lint ."
-bandage = ["bandage", "bandage complexity --fail-on warn"]
+bandage = ["bandage", "bandage bugs --fail-on warn", "bandage complexity --fail-on warn"]
 test = "blood test"
 {% if project_type == 'cli' -%}
 dev = "blood run {{ package_name }}.main --"
@@ -53,7 +53,6 @@ fi
 description = "Delete this project's build files and saved results. The next build is slower"
 run = '''
 set -eu
-blood daemon stop >/dev/null 2>&1 || true
 cache=${BLOOD_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/blood}
 for origin in "$cache"/v1/ws/*/origin; do
     if grep -qsF "\"physical_path\":\"$(pwd -P)\"" "$origin"; then rm -rf "$(dirname "$origin")"; fi

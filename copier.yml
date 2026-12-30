@@ -14,6 +14,7 @@ _exclude:
     /mise.toml
     /bandage.toml
     /blood-lint.json
+    /.github/workflows/ci.yml
     {% endif %}
 
 project_name:

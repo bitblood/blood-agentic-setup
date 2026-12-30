@@ -194,12 +194,20 @@ Releases continue from your latest `v1.2.3` tag. In `releases/`, only files name
 | --- | --- | --- |
 | `blood check`: types and ownership | Yes | Yes |
 | `blood lint .`: warnings and errors. Its "advice" is printed but passes | Yes | Yes |
-| Bandage: unused code, unused dependencies, cycles, complexity over 50 | Yes | Yes |
+| Bandage: unused code, unused dependencies, cycles, bugs, complexity over 50 | Yes | Yes |
 | Tests | No | Yes |
 | Check package locations, membership and fixture isolation | No | Yes |
 | `blood build` for the selected CLI | No | Yes |
 
 Blood has no formatter yet, and nothing checks `snake_case`. The limits of 150 lines per function and 1,500 per file are written rules in `AGENTS.md`. To customize what runs before a commit, define `pre-commit` in `mise.toml`.
+
+### Bandage review
+
+Pull requests get GitHub annotations for new findings compared with the base commit. The audit warns when a package gains access through its manifest or when no test reaches a new or changed function. These warnings do not block merging. The gate still checks the full workspace.
+
+Run `mise exec -- bandage audit --base origin/main` locally, substituting your target branch. Use `mise exec -- bandage watch` for feedback on save, `mise exec -- bandage trace --cut SYMBOL` to see which callers a removal could break, and `mise exec -- bandage lint --fix --dry-run` to preview automatic lint fixes.
+
+Bandage also reports duplication by default. To enforce a project-specific limit, run `mise exec -- bandage duplication --threshold 5` for a 5% ceiling. Define layers or package boundaries in `bandage.toml` once the project has an architecture to enforce.
 
 ## Develop
 
@@ -360,10 +368,10 @@ Then review the changes with `git diff`, run `mise run gate` and commit. If you 
 
 | Updated, keeping your additions | Never touched |
 | --- | --- |
-| Shared tasks and layout checks in `.mise/`, skills, `AGENTS.md`, `CLAUDE.md`, `.gitignore`, workflows, `release.sh`, `install.sh` | Code, README, license, `workspace.blood`, `package.blood`, `mise.toml`, `bandage.toml`, `blood-lint.json` |
+| Shared tasks and layout checks in `.mise/`, skills, `AGENTS.md`, `CLAUDE.md`, `.gitignore`, `release.yml`, `release.sh`, `install.sh` | Code, README, license, `workspace.blood`, `package.blood`, `mise.toml`, `bandage.toml`, `blood-lint.json`, `ci.yml` |
 
 - To change one choice, pass it: `uvx copier update --defaults --data 'release_cli=[linux]'`. Don't edit `.copier-answers.yml` by hand.
-- Change tool versions yourself in `mise.toml`.
+- To adopt the tool versions, audit warnings and PR annotations in an existing project, copy the two tool pins from [mise.toml](template/mise.toml), merge the [Bandage rules](template/bandage.toml.jinja) into your own `[rules]` section, and copy the `Annotate new Bandage findings` step from [ci.yml](template/.github/workflows/ci.yml) if you want PR annotations. Run `mise install` and `mise run gate`.
 - Updates come from the latest version of this template's `main`.
 - `setup.sh` is only for the first time. In a project that already has `.copier-answers.yml`, it stops and points to `copier update`.
 

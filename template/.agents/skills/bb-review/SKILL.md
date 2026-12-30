@@ -19,6 +19,6 @@ For a public API, try the smallest external call, including error handling. Flag
 
 Check workspace membership against [bb-architecture](../bb-architecture/SKILL.md). Identify any affected examples or external suites the gate misses and verify them offline or in isolation. Require explicit authorization for live writes.
 
-Run `mise run gate` and `bandage audit --base BASE`. Confirm a finding with `blood show --callers SYMBOL` before removing code.
+Run `mise run gate` and `bandage audit --base BASE`. Confirm a finding with `blood show --callers SYMBOL` and check impact with `bandage trace --cut SYMBOL` before removing code.
 
 Report problems by impact, each with file, line, the input that triggers it and the result. If you find none, say what you could not check. When asked only for a review, change nothing.

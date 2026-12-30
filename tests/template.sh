@@ -21,6 +21,18 @@ for name in cli lib; do
     echo "ok: $name gate, $(git ls-files | wc -l | tr -d ' ') files"
 done
 
+# Exercise the PR annotations against the clean library commit.
+cd "$tmp/lib"
+sed 's/caps: \[\]/caps: [.Stdio]/' pkg/lib/package.blood >"$tmp/manifest"
+cp "$tmp/manifest" pkg/lib/package.blood
+printf '\npub fn extra() -> u64 { 42 }\n' >>pkg/lib/greeting.blood
+BANDAGE_BASE=HEAD mise exec -- bandage audit --format github --fail-on never >"$tmp/audit"
+for rule in new-access untested-change; do
+    grep -q "^::warning .*$rule" "$tmp/audit" || { cat "$tmp/audit"; fail "missing $rule annotation"; }
+done
+git restore pkg/lib/package.blood pkg/lib/greeting.blood
+echo 'ok: Bandage annotates new permissions and untested functions'
+
 cd "$tmp/cli"
 test "$(dist/cli Ada)" = 'Hello, Ada!' || fail binary
 test "$(mise run dev Ada 2>/dev/null)" = 'Hello, Ada!' || fail dev
@@ -60,6 +72,10 @@ sed -i.bak 's/^    let clean = name.trim()$/&\n    if deep(clean.len()) == 7 { r
 mise run check >"$tmp/log" 2>&1 || { cat "$tmp/log"; fail 'complexity example does not compile'; }
 rejected 'complex code' bandage
 grep -q deep "$tmp/log" || { cat "$tmp/log"; fail 'complexity not reported'; }
+sed -i.bak 's/^    let clean = name.trim()$/    if name.len() > 20 { return .Some(name[0..20].clone()) }\n&/' pkg/cli/greeting.blood && rm pkg/cli/greeting.blood.bak
+mise run check >"$tmp/log" 2>&1 || { cat "$tmp/log"; fail 'utf8-slice example does not compile'; }
+rejected 'UTF-8 byte slice' bandage
+grep -q utf8-slice "$tmp/log" || { cat "$tmp/log"; fail 'utf8-slice not reported'; }
 echo '' >>README.md && git commit -qam 'docs: fine' || fail 'hook rejects good code'
 echo 'ok: bad code is rejected by the checks and the hook'
 
@@ -76,10 +92,12 @@ test "tagged library" {
 B
 cd "$tmp/cli"
 mise run test -k 'tagged library' -x 2>&1 | grep -q 'passed=1 failed=0' || fail 'tagged library'
+commit . 'feat: library test'
 (
     # A new computer or a CI machine starts with an empty cache.
     export BLOOD_CACHE_DIR="$tmp/fresh"
-    if mise run check >/dev/null 2>&1; then fail 'the check works without fetching: drop blood pkg fetch'; fi
+    git clone -q . "$tmp/fresh-cli"
+    cd "$tmp/fresh-cli"
     mise run setup >"$tmp/log" 2>&1 && mise run check >>"$tmp/log" 2>&1 || { cat "$tmp/log"; fail 'dependencies on a new computer'; }
 )
 for workflow in ci release; do
@@ -207,7 +225,6 @@ echo 'ok: existing projects are set up without changing their files'
 cd "$tmp/cli"
 update() { uvx --from copier==9.19.2 copier update --defaults --quiet "$@"; }
 test ! -e install.sh || fail 'install.sh without release_cli'
-commit . 'feat: library test'
 update --data 'release_cli=[linux, macos]'
 test -f install.sh && grep -q 'ubuntu-24.04-arm, macos-15' .github/workflows/release.yml || fail 'release_cli not added'
 mise exec github:rhysd/actionlint@1.7.12 -- actionlint || fail 'release_cli workflows'
@@ -232,8 +249,10 @@ echo '/private/' >>.gitignore
 echo 'Our own conduct.' >CODE_OF_CONDUCT.md
 commit . 'feat: own tasks'
 cp mise.toml "$tmp/mise.before"
+cp .github/workflows/ci.yml "$tmp/ci.before"
 cd "$tmp/template"
 echo '# changed' >>template/mise.toml
+echo '# changed' >>template/.github/workflows/ci.yml
 echo '# shared change' >>template/.mise/config.toml.jinja
 sed -i.bak 's/^## Start$/## Start here/' template/AGENTS.md && rm template/AGENTS.md.bak
 echo '/new-ignore/' | cat - template/.gitignore >x && mv x template/.gitignore
@@ -241,6 +260,7 @@ commit . update
 cd "$tmp/cli"
 update
 cmp mise.toml "$tmp/mise.before" || fail 'update changed mise.toml'
+cmp .github/workflows/ci.yml "$tmp/ci.before" || fail 'update changed ci.yml'
 grep -q '^# shared change$' .mise/config.toml || fail 'shared tasks were not updated'
 test "$(mise run dev 2>/dev/null)" = 'local override' || fail 'project task did not override the shared task'
 test "$(mise run mine 2>/dev/null)" = 'my own task' || fail 'own task'

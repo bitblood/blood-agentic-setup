@@ -65,7 +65,7 @@ Read the file if your tool does not load skills by itself.
 
 - Add project tasks to `mise.toml`. Shared tasks in `.mise/config.toml` come from the template.
 - **Release:** merging `releases/v1.2.0.md` publishes v1.2.0 with that text. Other merges publish nothing.
-- **Update the shared files:** commit your work, then run `uvx copier update --defaults`. It never touches your code, README, `package.blood`, `mise.toml`, `bandage.toml` or `blood-lint.json`.
+- **Update the shared files:** commit your work, then run `uvx copier update --defaults`. It never touches your code, README, `package.blood`, `mise.toml`, `bandage.toml`, `blood-lint.json` or `.github/workflows/ci.yml`.
 
 ## Project notes
 

@@ -9,3 +9,6 @@ max = 50
 [rules]
 # Explain intentional exceptions so reviewers can verify them.
 missing-suppression-reason = "warn"
+# Surface untested changes and new manifest permissions during `bandage audit`.
+untested-change = "warn"
+new-access = "warn"
